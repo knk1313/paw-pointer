@@ -14,7 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var paused = false
     private var lastTime = 0.0
     private var lastPointer = CGPoint.zero
-    private var skipped = 0
+    private var hasInput = false // 次のコマをすぐ描くかどうか
     private var volume: SystemVolume?
     private var launching: [String: Double] = [:] // 起動中のアプリと、始まった時刻
 
@@ -67,13 +67,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func step(_ link: CADisplayLink) {
         let now = CACurrentMediaTime()
         let pointer = pointerFromTop()
-        // 寝ているあいだは4コマに1回だけ描いて、電池を節約する
-        if engine.isCalm, pointer == lastPointer, skipped < 3 {
-            skipped += 1
+        let moved = pointer != lastPointer
+        lastPointer = pointer
+        // 描く時刻がまだなら、猫をポインタに付いて行かせるだけにする(高リフレッシュレートの画面でもなめらかに動く)
+        let interval = 1 / (moved || hasInput ? 60 : engine.framesPerSecond)
+        if now - lastTime < interval - 0.002 {
+            if moved, defaults.string(forKey: "mode") == "replace" { placeWindow(x: Double(pointer.x), y: Double(pointer.y)) }
             return
         }
-        skipped = 0
-        lastPointer = pointer
+        hasInput = false
         let dt = lastTime == 0 ? 0 : now - lastTime
         lastTime = now
 
@@ -82,10 +84,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             meow?.stop()
             meow?.play()
         }
-        let r = engine.reach
-        let top = NSScreen.screens.first?.frame.maxY ?? 0
-        window.setFrame(NSRect(x: engine.x - r, y: Double(top) - engine.y - r, width: r * 2, height: r * 2), display: false)
+        placeWindow(x: engine.x, y: engine.y)
         view.needsDisplay = true
+    }
+
+    /// 猫の基準の位置がウィンドウの中心に来るように置く
+    private func placeWindow(x: Double, y: Double) {
+        let r = engine.reach
+        let top = Double(NSScreen.screens.first?.frame.maxY ?? 0)
+        window.setFrame(NSRect(x: x - r, y: top - y - r, width: r * 2, height: r * 2), display: false)
     }
 
     /// macOSの座標は下が0なので、上が0になるように直す
@@ -107,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func handle(_ event: NSEvent) {
         guard !paused else { return }
-        skipped = 3
+        hasInput = true
         switch event.type {
         case .leftMouseDown: engine.input("down", 0)
         case .rightMouseDown: engine.input("down", 1)
@@ -153,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let new = SystemVolume.read()
         // 出力先が変わっただけのときは鳴かない
         if !paused, let new, let old = volume, new.device == old.device, abs(new.level - old.level) > 0.001 {
-            skipped = 3
+            hasInput = true
             engine.input("volume")
         }
         volume = new
@@ -265,7 +272,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func playMove(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
-        skipped = 3
+        hasInput = true
         engine.play(name)
     }
 

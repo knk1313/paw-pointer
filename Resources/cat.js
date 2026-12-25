@@ -425,8 +425,11 @@ var Neko = (function () {
     get x() { return S.x; }, get y() { return S.y; },
     // 描く範囲の半径。ウィンドウの大きさを決めるのに使う
     get reach() { return Math.ceil(155 * opts.scale); },
-    // 静かにしているあいだは描く回数を減らしてよい
-    get calm() { return !S.moving && !S.act && !S.force && !S.ball && S.meow <= 0 && (S.name === 'sleep' || S.name === 'lie') && S.t > 1.5; },
+    // 1秒に何回描けば足りるか。止まっているときは減らして電池を節約する
+    get fps() {
+      if (S.moving || S.act || S.force || S.ball || S.carrying || S.meow > 0 || S.scroll > 0 || S.swayUntil > S.clock || S.t < 0.6) return 60;
+      return S.name === 'sleep' ? 10 : S.name === 'lie' ? 12 : 24;
+    },
     takeSound() { const v = S.sound; S.sound = 0; return v; }
   };
 })();

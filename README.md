@@ -3,7 +3,7 @@
 Macのマウスカーソルを猫に置き換える、メニューバー常駐アプリです。macOS 14以降が対象です。
 
 > [!NOTE]
-> Macの実機でのビルドと動作は、まだ確かめていません。猫の動き(`Resources/cat.js`)はテスト済みです。
+> GitHub ActionsのmacOS 15で、ビルド、起動、猫の表示、カーソルが隠れて終了後に戻ることを確かめています。手元のMacでの使い心地は、まだ確かめていません。
 
 ## 使い始める
 
@@ -51,3 +51,4 @@ bash build.sh --install
 | `Sources/CatEngine.swift` | `cat.js`を動かして描く |
 | `Sources/SystemCursor.swift` | 本物のカーソルを隠す |
 | `tests/cat.test.js` | 動きのテスト。`node tests/cat.test.js`で動かす |
+| `tests/smoke.sh` | 起動の確認。`bash build.sh`のあとに`bash tests/smoke.sh`で動かす。マウスが自動で動く |

@@ -28,7 +28,8 @@ test('音量変更で一度だけ鳴く', () => { const N = start(); N.input('vo
 test('やさしく振ると揺れる(転ばない)', () => { const s = run(start(), 2, t => [400 + 40 * Math.sin(t * 16), 300]); assert(s.has('sway')); assert(!s.has('spin')); });
 test('強く振ると転ぶ', () => assert(run(start(), 1.5, t => [400 + 160 * Math.sin(t * 28), 300]).has('spin')));
 test('普通の往復では揺れも転びもしない', () => { const s = run(start(), 4, t => [400 + 300 * Math.sin(t * 2.5), 300]); assert(!s.has('sway') && !s.has('spin')); });
-test('放っておくと 座る→寝そべる→寝る、動かすと起きる', () => { const N = start(); const s = run(N, 45); ['sit', 'lie', 'sleep'].forEach(x => assert(s.has(x), x)); assert.equal(N.state, 'sleep'); assert(N.calm); assert(run(N, 0.3, t => [N.x + 1, 300]).has('wake')); });
+test('放っておくと 座る→寝そべる→寝る、動かすと起きる', () => { const N = start(); const s = run(N, 45); ['sit', 'lie', 'sleep'].forEach(x => assert(s.has(x), x)); assert.equal(N.state, 'sleep'); assert.equal(N.fps, 10); assert(run(N, 0.3, t => [N.x + 1, 300]).has('wake')); });
+test('動いているあいだは60回描き、止まると減らす', () => { const N = start(); run(N, 0.5, t => [400 + 200 * t, 300]); assert.equal(N.fps, 60); run(N, 3); assert(N.fps < 60); N.input('down', 0); assert.equal(N.fps, 60); });
 test('読み込み中のポーズ', () => { const N = start(); N.input('loading', 1); assert(run(N, 1).has('load')); N.input('loading', 0); run(N, 0.1); assert.notEqual(N.state, 'load'); });
 test('置き換えモードは遅れず、追いかけモードは近くまで行って止まる', () => {
   let N = start(); N.update(DT, 900, 700); assert.equal(N.x, 900); assert.equal(N.y, 700);
