@@ -21,6 +21,13 @@ jobs:
           bash build.sh
       - name: 起動して、落ちずに動き続けるか確かめる
         run: bash tests/smoke.sh
+      - name: 起動計測
+        run: |
+          xcrun swiftc -O -swift-version 5 bench/main.swift Sources/CatEngine.swift -o build/bench
+          build/bench
+          "build/Paw Pointer.app/Contents/MacOS/PawPointer" & P=$!
+          sleep 6; sample $P 4 -mayDie -file /tmp/s.txt >/dev/null 2>&1; kill $P
+          sed -n '/Sort by top/,/Binary Images/p' /tmp/s.txt | head -45
       - uses: actions/upload-artifact@v4
         if: always()
         with:
