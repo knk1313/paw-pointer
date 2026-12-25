@@ -71,7 +71,7 @@ Neither stops the following.
 - The contents of project code that tests or checks run, within the repository
 - Secret files under other names than `.env` and `.env.*` (`.env.local` is covered; `secrets.json` is listed for the tools). Keep real secrets out of the repository
 - Where the sandbox cannot start (native Windows), commands run unsandboxed and only the rules apply, so other spellings, `curl`, and `wget` go unchecked. Use WSL2 there
-- The commands in `sandbox.excludedCommands` (git, `gh`, `ssh` and the like) run outside the sandbox only when run alone. Chained with other commands (`&&`), they stay inside, and git can leave files half switched with exit 0. Run them alone
+- The commands in `sandbox.excludedCommands` (git, `gh`, `ssh` and the like, plus `bash build.sh` and `bash tests/smoke.sh`, which write to `/Applications` or operate the screen) run outside the sandbox only when run alone. Chained with other commands (`&&`), they stay inside, and git can leave files half switched with exit 0. Run them alone
 - In an untrusted workspace, `allow` is ignored. Open the repository once and trust it
 
 ## Documentation
