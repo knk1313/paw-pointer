@@ -1,0 +1,29 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: 猫の動きのテスト
+        run: node tests/cat.test.js
+      - name: アプリを作る
+        run: |
+          xcrun swiftc --version
+          bash build.sh
+      - name: 起動して、落ちずに動き続けるか確かめる
+        run: bash tests/smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke
+          path: build/smoke
+          if-no-files-found: ignore
