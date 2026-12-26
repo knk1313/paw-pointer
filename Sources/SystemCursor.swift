@@ -12,7 +12,7 @@ enum SystemCursor {
     private typealias SetProperty = @convention(c) (Int32, Int32, CFString, CFBoolean) -> Int32
     private typealias IsVisible = @convention(c) () -> Int32
 
-    private static var hideCount = 0
+    private static var isHidden = false
     private static var prepared = false
 
     private static func symbol(_ name: String) -> UnsafeMutableRawPointer? {
@@ -33,23 +33,22 @@ enum SystemCursor {
 
     static func hide() {
         prepare()
-        guard hideCount == 0 else { return }
-        if CGDisplayHideCursor(CGMainDisplayID()) == .success { hideCount = 1 }
+        guard !isHidden else { return }
+        isHidden = CGDisplayHideCursor(CGMainDisplayID()) == .success
     }
 
     static func show() {
-        // 隠した回数と同じだけ戻さないと、カーソルは現れない
-        while hideCount > 0 {
-            CGDisplayShowCursor(CGMainDisplayID())
-            hideCount -= 1
-        }
+        guard isHidden else { return }
+        CGDisplayShowCursor(CGMainDisplayID())
+        isHidden = false
     }
 
-    /// アプリの切り替えなどでカーソルが戻っていたら、もう一度隠す
+    /// カーソルが戻っていたら隠し直す。macOSは隠した回数を数えるので、1回戻してから隠して回数を1に保つ
     static func keepHidden() {
-        guard hideCount > 0, hideCount < 1000, let c = symbol("CGCursorIsVisible") else { return }
-        if unsafeBitCast(c, to: IsVisible.self)() != 0, CGDisplayHideCursor(CGMainDisplayID()) == .success {
-            hideCount += 1
+        if isHidden {
+            guard let c = symbol("CGCursorIsVisible"), unsafeBitCast(c, to: IsVisible.self)() != 0 else { return }
+            show()
         }
+        hide()
     }
 }
