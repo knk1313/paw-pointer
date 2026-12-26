@@ -263,10 +263,19 @@ var Neko = (function () {
 
   // host からの入力
   function input(type, v) {
+    if (type === 'up' && !S.down) return;
+    if (type === 'reset') {
+      Object.assign(S, { down: false, dragged: 0, carrying: false, carry: 0, ball: null, act: null, force: null, scroll: 0, meow: 0, sound: 0, swayUntil: 0, rev: [], vx: 0, vy: 0 });
+      return;
+    }
     if (type !== 'loading' && type !== 'volume') { S.still = 0; if (S.name === 'sleep') act('wake'); }
     if (type === 'down') { act(v === 0 ? 'left' : v === 1 ? 'right' : 'both'); if (v === 0) { S.down = true; S.dragged = 0; } }
     else if (type === 'drag') { S.down = true; }
-    else if (type === 'up') { if (S.carrying && opts.rollYarn) S.ball = { x: S.x + S.face * -8 * opts.scale, y: S.y + 6 * opts.scale, vx: S.dir * 170 + S.vx * 0.3, t: 0 }; S.down = false; S.carrying = false; }
+    else if (type === 'up') {
+      const s = opts.scale, limit = 290 * s;
+      if (S.carrying && opts.rollYarn) S.ball = { x: S.x + S.face * -8 * s, y: S.y + 6 * s, vx: clamp(S.dir * 170 + S.vx * 0.3, -limit, limit), t: 0 };
+      S.down = false; S.carrying = false;
+    }
     else if (type === 'scroll') { S.scroll = 0.35; S.ph += clamp(v, -30, 30) * 0.07; }
     else if (type === 'volume') { S.still = min(S.still, 1); meow(); }
     else if (type === 'loading') S.loading = !!v;
@@ -278,6 +287,13 @@ var Neko = (function () {
     if (name === 'meow') { S.still = min(S.still, 1); S.meow = 0; meow(); }
     else if (ONCE[name]) act(name);
     else S.force = { name, left: sec || 3 };
+  }
+
+  const reach = () => Math.ceil(155 * opts.scale);
+  function ballView() {
+    const o = S.ball, s = opts.scale, x = o.x - S.x, y = o.y - S.y + 40 * s * min(1, o.t * 5);
+    const room = reach() - 14 * s - 3 - max(abs(x), abs(y));
+    return { x, y, alpha: min(1, (1.3 - o.t) * 2.5, room / (24 * s)) };
   }
 
   function shake(dx) {
@@ -373,7 +389,7 @@ var Neko = (function () {
     S.pitch += (lean - S.pitch) * (1 - Math.exp(-dt * 10));
     const wantYarn = S.carrying || (forced && name === 'carry');
     S.carry += ((wantYarn ? 1 : 0) - S.carry) * fk; S.turn += S.vx * dt * 0.02;
-    if (S.ball) { const o = S.ball; o.t += dt; o.x += o.vx * dt; o.vx *= Math.exp(-dt * 2.2); if (o.t > 1.3) S.ball = null; }
+    if (S.ball) { const o = S.ball; o.t += dt; o.x += o.vx * dt; o.vx *= Math.exp(-dt * 2.2); if (ballView().alpha <= 0) S.ball = null; }
   }
 
   // 向き・大きさ・傾きをまとめた変換。hot(ポインタ位置)が原点に来る
@@ -392,7 +408,7 @@ var Neko = (function () {
   function draw() {
     n = 0;
     const s = opts.scale, p = S.cur;
-    if (S.ball) { flat(s); const o = S.ball, a = min(1, (1.3 - o.t) * 2.5); yarn((o.x - S.x) / s, (o.y - S.y) / s + 40 * min(1, o.t * 5), 8.5, o.x / s / 8.5, a); }
+    if (S.ball) { flat(s); const b = ballView(); yarn(b.x / s, b.y / s, 8.5, S.ball.x / s / 8.5, max(0, b.alpha)); }
     place(p, S.face, s, S.pitch, 0, 0);
     drawCat(p, { carry: S.carry, turn: S.turn });
     const hx = M[0] * (p.cx + p.dx) + M[2] * (p.cy + p.dy) + M[4], hy = M[1] * (p.cx + p.dx) + M[3] * (p.cy + p.dy) + M[5];
@@ -424,7 +440,7 @@ var Neko = (function () {
     get carrying() { return S.carrying; },
     get x() { return S.x; }, get y() { return S.y; },
     // 描く範囲の半径。ウィンドウの大きさを決めるのに使う
-    get reach() { return Math.ceil(155 * opts.scale); },
+    get reach() { return reach(); },
     // 1秒に何回描けば足りるか。止まっているときは減らして電池を節約する
     get fps() {
       if (S.moving || S.act || S.force || S.ball || S.carrying || S.meow > 0 || S.scroll > 0 || S.swayUntil > S.clock || S.t < 0.6) return 60;

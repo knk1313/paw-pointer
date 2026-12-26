@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var paused = false
     private var lastTime = 0.0
     private var lastPointer = CGPoint.zero
+    private var leftButtonDown = false
     private var hasInput = false // 次のコマをすぐ描くかどうか
     private var volume: SystemVolume?
     private var launching: [String: Double] = [:] // 起動中のアプリと、始まった時刻
@@ -27,10 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let file = Bundle.main.url(forResource: "cat", withExtension: "js"),
               let source = try? String(contentsOf: file, encoding: .utf8),
               let engine = CatEngine(source: source) else {
-            let alert = NSAlert()
-            alert.messageText = "cat.js を読み込めませんでした"
-            alert.informativeText = "build.sh でアプリを作り直してください。"
-            alert.runModal()
+            showAlert("cat.js を読み込めませんでした", "build.sh でアプリを作り直してください。")
             NSApp.terminate(nil)
             return
         }
@@ -116,15 +114,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !paused else { return }
         hasInput = true
         switch event.type {
-        case .leftMouseDown: engine.input("down", 0)
+        case .leftMouseDown:
+            leftButtonDown = true
+            engine.input("down", 0)
         case .rightMouseDown: engine.input("down", 1)
         case .otherMouseDown: engine.input("down", 2)
-        case .leftMouseUp: engine.input("up", 0)
+        case .leftMouseUp: releaseLeftButton()
         case .scrollWheel:
             let delta = event.scrollingDeltaY
             if delta != 0 { engine.input("scroll", Double(event.hasPreciseScrollingDeltas ? delta : delta * 8)) }
         default: break
         }
+    }
+
+    private func releaseLeftButton() {
+        leftButtonDown = false
+        hasInput = true
+        engine.input("up", 0)
     }
 
     private func watchLaunches() {
@@ -150,8 +156,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if launching.isEmpty { engine.input("loading", 0) }
     }
 
-    /// 0.2秒ごとに、音量の変化・起動の待ちすぎ・カーソルの復活を見る
     @objc private func watchSystem() {
+        if leftButtonDown, NSEvent.pressedMouseButtons & 1 == 0 { releaseLeftButton() }
         let now = CACurrentMediaTime()
         if !launching.isEmpty {
             launching = launching.filter { now - $0.value < 10 }
@@ -187,6 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         updateIcon()
         let menu = NSMenu()
+        menu.autoenablesItems = false
         menu.delegate = self
         statusItem.menu = menu
     }
@@ -222,10 +229,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let movesItem = NSMenuItem(title: "動きを試す", action: nil, keyEquivalent: "")
         movesItem.submenu = moves
+        movesItem.isEnabled = !paused
         menu.addItem(movesItem)
         menu.addItem(.separator())
         let login = item("ログイン時に開く", #selector(toggleLogin))
-        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        switch SMAppService.mainApp.status {
+        case .enabled: login.state = .on
+        case .requiresApproval: login.state = .mixed
+        default: login.state = .off
+        }
         menu.addItem(login)
         menu.addItem(NSMenuItem(title: "Paw Pointer を終了", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
@@ -281,19 +293,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         link?.isPaused = paused
         lastTime = 0
         if paused { window.orderOut(nil) } else { window.orderFrontRegardless() }
-        engine.input("up", 0)
+        leftButtonDown = false
+        engine.input("reset")
         updateSystemCursor()
         updateIcon()
     }
 
     @objc private func toggleLogin() {
+        let service = SMAppService.mainApp
         do {
-            if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
+            if service.status == .enabled {
+                try service.unregister()
+                return
+            }
+            if service.status != .requiresApproval { try service.register() }
         } catch {
-            let alert = NSAlert()
-            alert.messageText = "ログイン時に開く設定を変えられませんでした"
-            alert.informativeText = error.localizedDescription
-            alert.runModal()
+            if service.status != .requiresApproval {
+                showAlert("ログイン時に開く設定を変えられませんでした", error.localizedDescription)
+                return
+            }
         }
+        if service.status == .requiresApproval {
+            showAlert("システム設定での許可が必要です", "このあと開く「ログイン項目」で、Paw Pointerをオンにしてください。")
+            SMAppService.openSystemSettingsLoginItems()
+        }
+    }
+
+    private func showAlert(_ title: String, _ detail: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
     }
 }

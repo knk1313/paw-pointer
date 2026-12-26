@@ -2,9 +2,9 @@
 import AppKit
 
 typealias IsVisible = @convention(c) () -> Int32
-func cursorVisible() -> String {
-    guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGCursorIsVisible") else { return "不明" }
-    return unsafeBitCast(f, to: IsVisible.self)() != 0 ? "見える" : "隠れている"
+func cursorState() -> String {
+    guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGCursorIsVisible") else { return "unknown" }
+    return unsafeBitCast(f, to: IsVisible.self)() != 0 ? "visible" : "hidden"
 }
 func post(_ type: CGEventType, _ p: CGPoint) {
     CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
@@ -30,7 +30,11 @@ func countCatColors(_ file: String) -> [String: Int] {
 }
 
 let mode = CommandLine.arguments.dropFirst().first ?? "move"
-if mode == "cursor" { print("本物のカーソル:", cursorVisible()); exit(0) }
+if mode == "cursor" {
+    let expected = CommandLine.arguments.dropFirst(2).first ?? "visible", actual = cursorState()
+    print("本物のカーソル: \(actual)(期待: \(expected))")
+    exit(actual == expected ? 0 : 1)
+}
 if mode == "colors" {
     let before = countCatColors("build/smoke/before.png"), after = countCatColors("build/smoke/click.png")
     print("猫の色(起動前):", before)
@@ -50,5 +54,4 @@ for i in 0..<60 {
 post(.leftMouseDown, CGPoint(x: 595, y: 300))
 post(.leftMouseUp, CGPoint(x: 595, y: 300))
 print("マウスの位置:", NSEvent.mouseLocation)
-print("本物のカーソル:", cursorVisible())
 if cats.isEmpty { exit(1) }
