@@ -17,33 +17,61 @@ function run(N, sec, at) {
   }
   return seen;
 }
+function extent(N) {
+  const n = N.draw(); let far = 0, k = 0;
+  while (k < n) {
+    const op = N.buf[k++];
+    if (op === 1 || op === 2) { far = Math.max(far, Math.abs(N.buf[k]), Math.abs(N.buf[k + 1])); k += 2; }
+    else if (op === 5) k += 4; else if (op === 6) k += 5;
+  }
+  return far;
+}
 const start = () => { const N = fresh(); N.update(DT, 400, 300); return N; };
 
-test('ゆっくり動かすと歩く', () => assert(run(start(), 1, t => [400 + 200 * t, 300]).has('walk')));
-test('速く動かすと走る', () => assert(run(start(), 1, t => [400 + 1200 * t, 300]).has('run')));
-test('左・右・中クリックで叩く', () => ['left', 'right', 'both'].forEach((s, i) => { const N = start(); N.input('down', i); assert(run(N, 0.2).has(s)); N.input('up', i); run(N, 0.6); assert.equal(N.state, 'idle'); }));
-test('ドラッグで糸玉をくわえ、離すとやめる', () => { const N = start(); N.input('down', 0); assert(run(N, 1, t => [400 + 200 * t, 300]).has('carry')); N.input('up', 0); run(N, 1); assert.notEqual(N.state, 'carry'); });
-test('スクロールで登り、止めると戻る', () => { const N = start(); N.input('scroll', 5); assert(run(N, 0.1).has('scroll')); run(N, 1); assert.equal(N.state, 'idle'); });
-test('音量変更で一度だけ鳴く', () => { const N = start(); N.input('volume'); assert.equal(N.takeSound(), 1); assert.equal(N.takeSound(), 0); assert(run(N, 0.3).has('meow')); });
-test('やさしく振ると揺れる(転ばない)', () => { const s = run(start(), 2, t => [400 + 40 * Math.sin(t * 16), 300]); assert(s.has('sway')); assert(!s.has('spin')); });
-test('強く振ると転ぶ', () => assert(run(start(), 1.5, t => [400 + 160 * Math.sin(t * 28), 300]).has('spin')));
-test('普通の往復では揺れも転びもしない', () => { const s = run(start(), 4, t => [400 + 300 * Math.sin(t * 2.5), 300]); assert(!s.has('sway') && !s.has('spin')); });
-test('放っておくと 座る→寝そべる→寝る、動かすと起きる', () => { const N = start(); const s = run(N, 45); ['sit', 'lie', 'sleep'].forEach(x => assert(s.has(x), x)); assert.equal(N.state, 'sleep'); assert.equal(N.fps, 10); assert(run(N, 0.3, t => [N.x + 1, 300]).has('wake')); });
-test('動いているあいだは60回描き、止まると減らす', () => { const N = start(); run(N, 0.5, t => [400 + 200 * t, 300]); assert.equal(N.fps, 60); run(N, 3); assert(N.fps < 60); N.input('down', 0); assert.equal(N.fps, 60); });
-test('読み込み中のポーズ', () => { const N = start(); N.input('loading', 1); assert(run(N, 1).has('load')); N.input('loading', 0); run(N, 0.1); assert.notEqual(N.state, 'load'); });
-test('置き換えモードは遅れず、追いかけモードは近くまで行って止まる', () => {
+test('walks when the pointer moves slowly', () => assert(run(start(), 1, t => [400 + 200 * t, 300]).has('walk')));
+test('runs when the pointer moves fast', () => assert(run(start(), 1, t => [400 + 1200 * t, 300]).has('run')));
+test('swats with the matching paw on left, right and middle click, then returns to idle', () => ['left', 'right', 'both'].forEach((s, i) => { const N = start(); N.input('down', i); assert(run(N, 0.2).has(s)); N.input('up', i); run(N, 0.6); assert.equal(N.state, 'idle'); }));
+test('carries the yarn while dragging and stops on release', () => { const N = start(); N.input('down', 0); assert(run(N, 1, t => [400 + 200 * t, 300]).has('carry')); N.input('up', 0); run(N, 1); assert.notEqual(N.state, 'carry'); });
+test('climbs while scrolling and returns to idle afterwards', () => { const N = start(); N.input('scroll', 5); assert(run(N, 0.1).has('scroll')); run(N, 1); assert.equal(N.state, 'idle'); });
+test('meows exactly once per volume change', () => { const N = start(); N.input('volume'); assert.equal(N.takeSound(), 1); assert.equal(N.takeSound(), 0); assert(run(N, 0.3).has('meow')); });
+test('sways without tumbling on a gentle shake', () => { const s = run(start(), 2, t => [400 + 40 * Math.sin(t * 16), 300]); assert(s.has('sway')); assert(!s.has('spin')); });
+test('tumbles on a hard shake', () => assert(run(start(), 1.5, t => [400 + 160 * Math.sin(t * 28), 300]).has('spin')));
+test('neither sways nor tumbles on ordinary back-and-forth movement', () => { const s = run(start(), 4, t => [400 + 300 * Math.sin(t * 2.5), 300]); assert(!s.has('sway') && !s.has('spin')); });
+test('sits, lies down and sleeps when left alone, and wakes on movement', () => { const N = start(); const s = run(N, 45); ['sit', 'lie', 'sleep'].forEach(x => assert(s.has(x), x)); assert.equal(N.state, 'sleep'); assert.equal(N.fps, 10); assert(run(N, 0.3, t => [N.x + 1, 300]).has('wake')); });
+test('asks for 60 frames per second while active and fewer at rest', () => { const N = start(); run(N, 0.5, t => [400 + 200 * t, 300]); assert.equal(N.fps, 60); run(N, 3); assert(N.fps < 60); N.input('down', 0); assert.equal(N.fps, 60); });
+test('waits in the loading pose until loading ends', () => { const N = start(); N.input('loading', 1); assert(run(N, 1).has('load')); N.input('loading', 0); run(N, 0.1); assert.notEqual(N.state, 'load'); });
+test('stays on the pointer in replace mode and stops near it in follow mode', () => {
   let N = start(); N.update(DT, 900, 700); assert.equal(N.x, 900); assert.equal(N.y, 700);
   N = start(); N.set('mode', 'follow'); N.update(DT, 1000, 300); assert(N.x < 500); run(N, 4, () => [1000, 300]); assert(Math.abs(N.x - 1000) <= 41); assert.notEqual(N.state, 'run');
 });
-test('猫の絵がウィンドウの範囲に収まる', () => {
+test('keeps every pose inside the window', () => {
   let worst = 0;
   for (const name of Object.keys(fresh().times)) for (const d of [-1, 1]) {
     const N = start(); run(N, 0.5, t => [400 + d * 120 * t, 300]); N.play(name, 3);
-    for (let i = 0; i < 180; i++) { N.update(DT, N.x, N.y); const n = N.draw(); let k = 0;
-      while (k < n) { const o = N.buf[k++]; if (o === 1 || o === 2) { worst = Math.max(worst, Math.abs(N.buf[k]), Math.abs(N.buf[k + 1])); k += 2; } else if (o === 5) k += 4; else if (o === 6) k += 5; } }
+    for (let i = 0; i < 180; i++) { N.update(DT, N.x, N.y); worst = Math.max(worst, extent(N)); }
   }
   assert(worst + 3 <= fresh().reach, `最大 ${worst.toFixed(1)} / 範囲 ${fresh().reach}`);
 });
-test('変な入力でも壊れない', () => { const N = start(); N.update(NaN, NaN, Infinity); N.update(100, 1e6, -1e6); N.play('nothing'); N.set('nothing', 1); run(N, 0.5); });
+test('keeps yarn dropped at high speed inside the window until it fades, at every size', () => {
+  for (const scale of [0.5, 0.7, 1, 1.4]) for (const d of [-1, 1]) {
+    const N = start(); N.set('scale', scale); N.input('down', 0); run(N, 0.5, t => [400 + d * 1500 * t, 300]);
+    assert(N.carrying); N.input('up', 0);
+    let worst = 0;
+    for (let i = 0; i < 90; i++) { N.update(DT, N.x, N.y); worst = Math.max(worst, extent(N)); }
+    assert(worst + 3 <= N.reach, `scale ${scale}: ${worst.toFixed(1)} / ${N.reach}`);
+  }
+});
+test('ignores a repeated release, so the app may resend one it might have missed', () => {
+  const N = start(); N.input('down', 0); run(N, 0.5, t => [400 + 200 * t, 300]); N.input('up', 0); run(N, 3);
+  const before = N.state; N.input('up', 0); assert.equal(N.carrying, false); run(N, 0.1); assert.equal(N.state, before); assert(N.fps < 60);
+});
+test('forgets carried yarn, queued moves and queued sound on reset, so nothing replays after a pause', () => {
+  const N = start(); N.input('down', 0); run(N, 0.5, t => [400 + 200 * t, 300]); assert(N.carrying);
+  N.play('spin'); N.play('meow'); N.input('scroll', 5); N.input('reset');
+  assert.equal(N.takeSound(), 0); assert.equal(N.carrying, false);
+  const seen = run(N, 1); ['spin', 'meow', 'scroll', 'carry'].forEach(x => assert(!seen.has(x), x));
+  assert(N.fps < 60);
+});
+test('survives invalid input', () => { const N = start(); N.update(NaN, NaN, Infinity); N.update(100, 1e6, -1e6); N.play('nothing'); N.set('nothing', 1); run(N, 0.5); });
 { const N = start(); const t0 = process.hrtime.bigint(); for (let i = 0; i < 6000; i++) { N.update(DT, 400 + i, 300); N.draw(); } console.log(`1コマの計算 ${(Number(process.hrtime.bigint() - t0) / 6e9).toFixed(3)} ms、命令 ${N.draw()} 個`); }
 console.log(`${ok}件すべて成功`);

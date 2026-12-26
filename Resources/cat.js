@@ -263,10 +263,19 @@ var Neko = (function () {
 
   // host からの入力
   function input(type, v) {
+    if (type === 'up' && !S.down) return;
+    if (type === 'reset') {
+      Object.assign(S, { down: false, dragged: 0, carrying: false, carry: 0, ball: null, act: null, force: null, scroll: 0, meow: 0, sound: 0, swayUntil: 0, rev: [], vx: 0, vy: 0 });
+      return;
+    }
     if (type !== 'loading' && type !== 'volume') { S.still = 0; if (S.name === 'sleep') act('wake'); }
     if (type === 'down') { act(v === 0 ? 'left' : v === 1 ? 'right' : 'both'); if (v === 0) { S.down = true; S.dragged = 0; } }
     else if (type === 'drag') { S.down = true; }
-    else if (type === 'up') { if (S.carrying && opts.rollYarn) S.ball = { x: S.x + S.face * -8 * opts.scale, y: S.y + 6 * opts.scale, vx: S.dir * 170 + S.vx * 0.3, t: 0 }; S.down = false; S.carrying = false; }
+    else if (type === 'up') {
+      const s = opts.scale, limit = 290 * s;
+      if (S.carrying && opts.rollYarn) S.ball = { x: S.x + S.face * -8 * s, y: S.y + 6 * s, vx: clamp(S.dir * 170 + S.vx * 0.3, -limit, limit), t: 0 };
+      S.down = false; S.carrying = false;
+    }
     else if (type === 'scroll') { S.scroll = 0.35; S.ph += clamp(v, -30, 30) * 0.07; }
     else if (type === 'volume') { S.still = min(S.still, 1); meow(); }
     else if (type === 'loading') S.loading = !!v;
