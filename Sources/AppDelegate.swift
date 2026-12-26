@@ -156,7 +156,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if launching.isEmpty { engine.input("loading", 0) }
     }
 
-    /// 0.2秒ごとに、音量の変化・起動の待ちすぎ・カーソルの復活・ボタンの離し忘れを見る
     @objc private func watchSystem() {
         if leftButtonDown, NSEvent.pressedMouseButtons & 1 == 0 { releaseLeftButton() }
         let now = CACurrentMediaTime()

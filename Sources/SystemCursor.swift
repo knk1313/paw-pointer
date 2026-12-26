@@ -43,7 +43,6 @@ enum SystemCursor {
         isHidden = false
     }
 
-    /// カーソルが戻っていたら隠し直す。macOSは隠した回数を数えるので、1回戻してから隠して回数を1に保つ
     static func keepHidden() {
         if isHidden {
             guard let c = symbol("CGCursorIsVisible"), unsafeBitCast(c, to: IsVisible.self)() != 0 else { return }

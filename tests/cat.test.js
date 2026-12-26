@@ -61,6 +61,18 @@ test('keeps yarn dropped at high speed inside the window until it fades, at ever
     assert(worst + 3 <= N.reach, `scale ${scale}: ${worst.toFixed(1)} / ${N.reach}`);
   }
 });
+test('fades dropped yarn out before the window edge when the cat keeps moving, in both modes', () => {
+  for (const mode of ['replace', 'follow']) for (const scale of [0.5, 0.7, 1.4]) for (const speed of [800, 1500, 3000]) for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0.7, -0.7]]) {
+    const N = start(); N.set('mode', mode); N.set('scale', scale); N.input('down', 0);
+    let x = 400, y = 300, v = speed;
+    const step = () => { x += ax * v * DT; y += ay * v * DT; N.update(DT, x, y); };
+    for (let i = 0; i < 30; i++) step();
+    assert(N.carrying); N.input('up', 0);
+    let worst = 0;
+    for (let i = 0; i < 90; i++) { v *= Math.exp(-DT / 0.1); step(); worst = Math.max(worst, extent(N)); }
+    assert(worst + 3 <= N.reach, `${mode} ${scale} ${speed} ${ax},${ay}: ${worst.toFixed(1)} / ${N.reach}`);
+  }
+});
 test('ignores a repeated release, so the app may resend one it might have missed', () => {
   const N = start(); N.input('down', 0); run(N, 0.5, t => [400 + 200 * t, 300]); N.input('up', 0); run(N, 3);
   const before = N.state; N.input('up', 0); assert.equal(N.carrying, false); run(N, 0.1); assert.equal(N.state, before); assert(N.fps < 60);
