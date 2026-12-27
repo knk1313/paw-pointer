@@ -44,10 +44,10 @@ test('stays on the pointer in replace mode and stops near it in follow mode', ()
   let N = start(); N.update(DT, 900, 700); assert.equal(N.x, 900); assert.equal(N.y, 700);
   N = start(); N.set('mode', 'follow'); N.update(DT, 1000, 300); assert(N.x < 500); run(N, 4, () => [1000, 300]); assert(Math.abs(N.x - 1000) <= 41); assert.notEqual(N.state, 'run');
 });
-test('keeps every pose inside the window', () => {
+test('keeps every pose inside the window, in both styles', () => {
   let worst = 0;
-  for (const name of Object.keys(fresh().times)) for (const d of [-1, 1]) {
-    const N = start(); run(N, 0.5, t => [400 + d * 120 * t, 300]); N.play(name, 3);
+  for (const style of ['pixel', 'smooth']) for (const name of Object.keys(fresh().times)) for (const d of [-1, 1]) {
+    const N = start(); N.set('style', style); run(N, 0.5, t => [400 + d * 120 * t, 300]); N.play(name, 3);
     for (let i = 0; i < 180; i++) { N.update(DT, N.x, N.y); worst = Math.max(worst, extent(N)); }
   }
   assert(worst + 3 <= fresh().reach, `最大 ${worst.toFixed(1)} / 範囲 ${fresh().reach}`);
@@ -83,6 +83,81 @@ test('forgets carried yarn, queued moves and queued sound on reset, so nothing r
   assert.equal(N.takeSound(), 0); assert.equal(N.carrying, false);
   const seen = run(N, 1); ['spin', 'meow', 'scroll', 'carry'].forEach(x => assert(!seen.has(x), x));
   assert(N.fps < 60);
+});
+function points(N) {
+  const n = N.draw(), out = []; let k = 0;
+  while (k < n) {
+    const op = N.buf[k++];
+    if (op === 1 || op === 2) { out.push(N.buf[k], N.buf[k + 1]); k += 2; }
+    else if (op === 5) k += 4; else if (op === 6) k += 5;
+  }
+  return out;
+}
+test('draws only whole cells in pixel style, at every size and in every state', () => {
+  for (const scale of [0.5, 0.7, 1, 1.4]) for (const name of Object.keys(fresh().times)) {
+    const N = start(); N.set('scale', scale); N.play(name, 3);
+    assert(N.cell >= 2 && Number.isInteger(N.cell));
+    for (let i = 0; i < 40; i++) { N.update(DT, 400 + i * 3, 300); assert(points(N).every(v => v % N.cell === 0), `${name} ${scale}`); }
+  }
+});
+test('draws curves in smooth style', () => {
+  const N = start(); N.set('style', 'smooth'); N.update(DT, 400, 300);
+  assert(points(N).some(v => !Number.isInteger(v)));
+});
+test('holds each sprite frame for a twelfth of a second in pixel style, and redraws every frame in smooth style', () => {
+  const changes = style => {
+    const N = start(); N.set('style', style); let last = '', count = 0;
+    for (let i = 0; i < 60; i++) { N.update(DT, 400 + i * 4, 300); const now = Array.from(N.buf.subarray(0, N.draw())).join(); if (now !== last) count++; last = now; }
+    return count;
+  };
+  const pixel = changes('pixel'); assert(pixel >= 9 && pixel <= 14, `pixel ${pixel}`);
+  assert(changes('smooth') >= 55);
+});
+test('draws letters in solid colours only in pixel style, so nothing see-through covers the cat', () => {
+  const alphas = N => { const n = N.draw(), out = []; let k = 0; while (k < n) { const op = N.buf[k++]; if (op === 1 || op === 2) k += 2; else if (op === 5) { out.push(N.buf[k + 3]); k += 4; } else if (op === 6) k += 5; } return out; };
+  for (const scale of [0.5, 1]) {
+    const N = start(); N.set('scale', scale); N.play('sleep', 9);
+    for (let i = 0; i < 480; i++) { N.update(DT, 400, 300); assert(alphas(N).every(a => a === 1), `sleep frame ${i}`); }
+    N.input('reset'); N.play('meow');
+    for (let i = 0; i < 60; i++) { N.update(DT, 400, 300); assert(alphas(N).every(a => a === 1), `meow frame ${i}`); }
+  }
+});
+function grid(N) {
+  const n = N.draw(), c = N.cell, out = new Map(); let k = 0, xs = [], ys = [], rects = [];
+  while (k < n) {
+    const op = N.buf[k++];
+    if (op === 0) rects = [];
+    else if (op === 1) { xs = [N.buf[k]]; ys = [N.buf[k + 1]]; k += 2; }
+    else if (op === 2) { xs.push(N.buf[k]); ys.push(N.buf[k + 1]); k += 2; }
+    else if (op === 4) rects.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+    else if (op === 5) {
+      const colour = [0, 1, 2].map(i => Math.round(N.buf[k + i] * 255).toString(16).padStart(2, '0')).join('');
+      for (const r of rects) for (let y = r[1]; y < r[3]; y += c) for (let x = r[0]; x < r[2]; x += c) out.set(x + ',' + y, colour);
+      k += 4;
+    } else if (op === 6) k += 5;
+  }
+  return { out, c };
+}
+test('reaches the pointer with a paw pad on every click in pixel style, and keeps both eyes visible', () => {
+  for (const scale of [0.5, 0.7, 1, 1.4]) for (const button of [0, 1, 2]) for (const d of [-1, 1]) {
+    const N = start(); N.set('scale', scale); N.set('dot', false);
+    run(N, 0.5, t => [400 + d * 200 * t, 300]); run(N, 1);
+    N.input('down', button); N.input('up', button);
+    let touched = false;
+    for (let i = 0; i < 24; i++) {
+      N.update(DT, N.x, N.y);
+      const { out, c } = grid(N), where = `scale ${scale}, button ${button}, direction ${d}, frame ${i}`;
+      assert.equal([...out.values()].filter(v => v === 'ffd21f').length, 4, 'eyes: ' + where);
+      for (const [key, colour] of out) { const [x, y] = key.split(',').map(Number); if (colour === 'f08a9b' && Math.abs(x) <= 3 * c && Math.abs(y) <= 3 * c) touched = true; }
+    }
+    assert(touched, `no paw pad near the pointer: scale ${scale}, button ${button}, direction ${d}`);
+  }
+});
+test('redraws at once after a reset in pixel style, so dropped yarn does not linger', () => {
+  const N = start(); N.input('down', 0); run(N, 0.5, t => [400 + 900 * t, 300]); N.input('up', 0); N.update(DT, N.x, N.y); N.draw();
+  N.input('reset');
+  const now = Array.from(N.buf.subarray(0, N.draw())).join(); N.set('style', 'pixel');
+  assert.equal(now, Array.from(N.buf.subarray(0, N.draw())).join());
 });
 test('survives invalid input', () => { const N = start(); N.update(NaN, NaN, Infinity); N.update(100, 1e6, -1e6); N.play('nothing'); N.set('nothing', 1); run(N, 0.5); });
 { const N = start(); const t0 = process.hrtime.bigint(); for (let i = 0; i < 6000; i++) { N.update(DT, 400 + i, 300); N.draw(); } console.log(`1コマの計算 ${(Number(process.hrtime.bigint() - t0) / 6e9).toFixed(3)} ms、命令 ${N.draw()} 個`); }

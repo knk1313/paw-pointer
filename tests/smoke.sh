@@ -7,9 +7,21 @@ mkdir -p build/smoke
 xcrun swiftc -swift-version 5 tests/smoke.swift -o build/smoke-check
 echo "起動前"; build/smoke-check cursor visible
 screencapture -x build/smoke/before.png
-"build/Paw Pointer.app/Contents/MacOS/PawPointer" 2> build/smoke/app.log &
+APP="build/Paw Pointer.app/Contents/MacOS/PawPointer"
+echo "最初の設定(追いかける)"
+"$APP" 2> build/smoke/default.log &
 PID=$!
 trap 'kill $PID 2>/dev/null || true' EXIT
+sleep 4
+build/smoke-check move
+build/smoke-check cursor visible
+if ! kill -0 $PID 2>/dev/null; then echo "アプリが落ちました"; cat build/smoke/default.log; exit 1; fi
+kill $PID; wait $PID 2>/dev/null || true
+if grep -q "cat.js のエラー" build/smoke/default.log; then cat build/smoke/default.log; exit 1; fi
+sleep 1
+echo "置き換えるモード"
+"$APP" -mode replace -scale 0.7 2> build/smoke/app.log &
+PID=$!
 sleep 4
 build/smoke-check move
 build/smoke-check cursor hidden

@@ -16,34 +16,144 @@ var Neko = (function () {
   const HOT = { x: 52, y: -50 };
 
   const COATS = {
-    black:  { body: '18181c', far: '303038', line: 'ffffff', eye: 'ffd21f', stripe: null },
-    orange: { body: 'ee9440', far: 'd57b2a', line: 'ffffff', eye: 'fff27a', stripe: 'c4631c' },
-    gray:   { body: '8b919b', far: '747a85', line: 'ffffff', eye: 'ffe04a', stripe: '666c77' },
-    white:  { body: 'fafafa', far: 'dedee2', line: '3a3a40', eye: 'ffc91f', stripe: null }
+    black:  { body: '18181c', far: '303038', line: 'ffffff', eye: 'ffd21f', stripe: null, shade: '3f3f4a' },
+    orange: { body: 'ee9440', far: 'd57b2a', line: 'ffffff', eye: 'fff27a', stripe: 'c4631c', pxEye: '4a2a12', shade: 'c4631c' },
+    gray:   { body: '8b919b', far: '747a85', line: 'ffffff', eye: 'ffe04a', stripe: '666c77', shade: '666c77' },
+    white:  { body: 'fafafa', far: 'dedee2', line: '3a3a40', eye: 'ffc91f', stripe: null, pxEye: '3a3a40', shade: 'c2c2cc' }
   };
   const rgb = h => [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16) / 255);
 
-  const opts = { coat: 'black', scale: 0.7, mode: 'replace', dot: true, bones: false, sleepAfter: 30, rollYarn: true };
+  const opts = { coat: 'black', scale: 0.7, mode: 'replace', dot: true, bones: false, sleepAfter: 30, rollYarn: true, style: 'pixel' };
 
   // ---------------------------------------------------------------- 描画命令
   const buf = new Float64Array(24000);
   let n = 0;
   let M = [1, 0, 0, 1, 0, 0], unit = 1; // M: 変換行列, unit: 線の太さの倍率
   const room = k => n + k < buf.length;
-  function begin() { if (room(1)) buf[n++] = 0; }
-  function pt(op, x, y) {
-    if (!room(3)) return;
-    buf[n++] = op; buf[n++] = M[0] * x + M[2] * y + M[4]; buf[n++] = M[1] * x + M[3] * y + M[5];
+
+  const cellOf = s => max(2, Math.round(3 * s));
+  let px = false, cp = 2, G = 0, grid = new Uint8Array(0), mask = new Uint8Array(0), pal = [], palKey = {}, subs = [];
+  function pxStart(half, s) {
+    cp = cellOf(s); G = 2 * min(120, Math.ceil(half / cp));
+    if (grid.length < G * G) { grid = new Uint8Array(G * G); mask = new Uint8Array(G * G); }
+    grid.fill(0, 0, G * G); pal = []; palKey = {}; subs = []; px = true;
   }
-  function fill(c, a) { if (!room(5)) return; const q = rgb(c); buf[n++] = 5; buf[n++] = q[0]; buf[n++] = q[1]; buf[n++] = q[2]; buf[n++] = a === undefined ? 1 : a; }
-  function stroke(w, c, a) { if (!room(6)) return; const q = rgb(c); buf[n++] = 6; buf[n++] = w * unit; buf[n++] = q[0]; buf[n++] = q[1]; buf[n++] = q[2]; buf[n++] = a === undefined ? 1 : a; }
+  function ink(c, a) {
+    a = a === undefined ? 1 : Math.round(clamp(a, 0, 1) * 4) / 4;
+    if (a <= 0) return 0;
+    const key = c + a;
+    if (!palKey[key]) { pal.push([c, a]); palKey[key] = pal.length; }
+    return palKey[key];
+  }
+  function dab(i, j, v) { if (v && i >= 0 && i < G && j >= 0 && j < G) grid[j * G + i] = v; }
+  function scan(p, t, v) {
+    let y0 = Infinity, y1 = -Infinity, sx = 0, sy = 0, done = 0;
+    for (const q of p) { y0 = min(y0, q[1]); y1 = max(y1, q[1]); sx += q[0]; sy += q[1]; }
+    for (let j = max(0, Math.ceil(y0 - 0.5)); j <= min(G - 1, Math.floor(y1 - 0.5)); j++) {
+      const y = j + 0.5, xs = [];
+      for (let i = 0, k = p.length - 1; i < p.length; k = i++) {
+        const a = p[i], b = p[k];
+        if ((a[1] > y) !== (b[1] > y)) xs.push(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]));
+      }
+      xs.sort((a, b) => a - b);
+      for (let m = 0; m + 1 < xs.length; m += 2) {
+        for (let i = max(0, Math.ceil(xs[m] - 0.5)); i <= min(G - 1, Math.floor(xs[m + 1] - 0.5)); i++) { t[j * G + i] = v; done++; }
+      }
+    }
+    if (!done) { const i = Math.floor(sx / p.length), j = Math.floor(sy / p.length); if (i >= 0 && i < G && j >= 0 && j < G) t[j * G + i] = v; }
+  }
+  function seg(a, b, v) {
+    let x0 = Math.floor(a[0]), y0 = Math.floor(a[1]);
+    const x1 = Math.floor(b[0]), y1 = Math.floor(b[1]), dx = abs(x1 - x0), dy = -abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    for (let e = dx + dy, k = 0; k < 600; k++) {
+      dab(x0, y0, v);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * e;
+      if (e2 >= dy) { e += dy; x0 += sx; }
+      if (e2 <= dx) { e += dx; y0 += sy; }
+    }
+  }
+  function pxStroke(v) {
+    let closed = false;
+    for (const sp of subs) {
+      if (sp.closed) { if (!closed) { mask.fill(0, 0, G * G); closed = true; } scan(sp.p, mask, 1); }
+      else for (let i = 0; i + 1 < sp.p.length; i++) seg(sp.p[i], sp.p[i + 1], v);
+    }
+    if (!closed) return;
+    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) if (mask[j * G + i]) { dab(i, j, v); dab(i - 1, j, v); dab(i + 1, j, v); dab(i, j - 1, v); dab(i, j + 1, v); }
+  }
+  function pxInset(fillV, edgeV, keepV) {
+    mask.fill(0, 0, G * G);
+    for (const sp of subs) if (sp.closed) scan(sp.p, mask, 1);
+    const edge = k => { if (!mask[k] && grid[k] && grid[k] !== keepV) grid[k] = edgeV; };
+    for (let j = 1; j < G - 1; j++) for (let i = 1; i < G - 1; i++) if (mask[j * G + i]) { edge(j * G + i - 1); edge(j * G + i + 1); edge(j * G + i - G); edge(j * G + i + G); }
+    for (let k = 0; k < G * G; k++) if (mask[k] && grid[k] !== keepV) grid[k] = fillV;
+  }
+  function block(q, w, h) {
+    return [Math.round((M[0] * q[0] + M[2] * q[1] + M[4]) / cp + G / 2 - w / 2), Math.round((M[1] * q[0] + M[3] * q[1] + M[5]) / cp + G / 2 - h / 2)];
+  }
+  function stamp(q, w, h, c, a) {
+    const o = block(q, w, h), v = ink(c, a);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) dab(o[0] + i, o[1] + j, v);
+  }
+  function pxFlush() {
+    px = false;
+    const rects = pal.map(() => []);
+    let prev = new Map();
+    for (let j = 0; j < G; j++) {
+      const cur = new Map();
+      for (let i = 0; i < G;) {
+        const v = grid[j * G + i];
+        if (!v) { i++; continue; }
+        let e = i + 1;
+        while (e < G && grid[j * G + e] === v) e++;
+        const key = (v * 256 + i) * 256 + e;
+        let r = prev.get(key);
+        if (r) r[3]++; else { r = [i, j, e - i, 1]; rects[v - 1].push(r); }
+        cur.set(key, r); i = e;
+      }
+      prev = cur;
+    }
+    rects.forEach((list, k) => {
+      if (!list.length || !room(list.length * 13 + 6)) return;
+      buf[n++] = 0;
+      for (const r of list) {
+        const x0 = (r[0] - G / 2) * cp, y0 = (r[1] - G / 2) * cp, x1 = x0 + r[2] * cp, y1 = y0 + r[3] * cp;
+        buf[n++] = 1; buf[n++] = x0; buf[n++] = y0; buf[n++] = 2; buf[n++] = x1; buf[n++] = y0;
+        buf[n++] = 2; buf[n++] = x1; buf[n++] = y1; buf[n++] = 2; buf[n++] = x0; buf[n++] = y1; buf[n++] = 4;
+      }
+      const q = rgb(pal[k][0]);
+      buf[n++] = 5; buf[n++] = q[0]; buf[n++] = q[1]; buf[n++] = q[2]; buf[n++] = pal[k][1];
+    });
+  }
+
+  function begin() { if (px) { subs = []; return; } if (room(1)) buf[n++] = 0; }
+  function pt(op, x, y) {
+    const X = M[0] * x + M[2] * y + M[4], Y = M[1] * x + M[3] * y + M[5];
+    if (px) {
+      const q = [X / cp + G / 2, Y / cp + G / 2];
+      if (op === 1) subs.push({ p: [q], closed: false }); else if (subs.length) subs[subs.length - 1].p.push(q);
+      return;
+    }
+    if (!room(3)) return;
+    buf[n++] = op; buf[n++] = X; buf[n++] = Y;
+  }
+  function close() { if (px) { if (subs.length) subs[subs.length - 1].closed = true; return; } if (room(1)) buf[n++] = 4; }
+  function fill(c, a) {
+    if (px) { const v = ink(c, a); if (v) for (const sp of subs) if (sp.closed) scan(sp.p, grid, v); return; }
+    if (!room(5)) return; const q = rgb(c); buf[n++] = 5; buf[n++] = q[0]; buf[n++] = q[1]; buf[n++] = q[2]; buf[n++] = a === undefined ? 1 : a;
+  }
+  function stroke(w, c, a) {
+    if (px) { const v = ink(c, a); if (v) pxStroke(v); return; }
+    if (!room(6)) return; const q = rgb(c); buf[n++] = 6; buf[n++] = w * unit; buf[n++] = q[0]; buf[n++] = q[1]; buf[n++] = q[2]; buf[n++] = a === undefined ? 1 : a;
+  }
   // 回る向きをそろえて多角形を足す(重なっても穴が空かないように)
   function poly(p) {
     let s = 0;
     for (let i = 0, j = p.length - 1; i < p.length; j = i++) s += p[j][0] * p[i][1] - p[i][0] * p[j][1];
     if (s < 0) p = p.slice().reverse();
     p.forEach((q, i) => pt(i ? 2 : 1, q[0], q[1]));
-    if (room(1)) buf[n++] = 4;
+    close();
   }
   function line(p) { p.forEach((q, i) => pt(i ? 2 : 1, q[0], q[1])); }
   function oval(x, y, rx, ry, rot) {
@@ -106,7 +216,8 @@ var Neko = (function () {
         // 右向きのときは手前が右前足、左向きのときは手前が左前足
         const near = name === 'both' || (name === 'right') === (dir >= 0), far = name === 'both' || !near;
         k = sin(PI * Math.pow(u, 0.7));
-        p = mix({ cx: 16 + 5 * k, cy: -31 - (name === 'both' ? 11 : 4) * k, dx: 15 - 7 * k, dy: -17 - 2 * k, hr: 0.08 * k, ta: 1, tw: 0.2 * k, arm: 1 + 0.3 * k });
+        const lean = opts.style === 'pixel';
+        p = mix({ cx: 16 + (lean ? 1 : 5) * k, cy: -31 - (name === 'both' ? 11 : 4) * k, dx: 15 - (lean ? 11 : 7) * k, dy: -17 - (lean ? 4 : 2) * k, hr: (lean ? -0.12 : 0.08) * k, ta: 1, tw: 0.2 * k, arm: 1 + (lean ? 0.12 : 0.3) * k });
         const reach = [lerp(20, 49, k), -50 * sin(PI / 2 * min(1, k * 1.15))];
         if (near) { p.nfx = reach[0]; p.nfy = reach[1]; }
         if (far) { p.ffx = reach[0] + (name === 'both' ? 4 : 0); p.ffy = reach[1] + (name === 'both' ? 5 : 0); }
@@ -178,6 +289,7 @@ var Neko = (function () {
   function headShape(at, D, hr) { oval(D[0], D[1], 14.5, 12.5, hr); poly(EAR1.map(q => at(q[0], q[1]))); poly(EAR2.map(q => at(q[0], q[1]))); }
   function yarn(x, y, r, turn, alpha) {
     begin(); oval(x, y, r, r); stroke(4, 'ffffff', alpha); fill('e4567b', alpha);
+    if (px) { stamp([x - r * 0.3, y - r * 0.3], 1, 1, 'ffc2d1', alpha); return; }
     begin();
     for (let j = -1; j <= 1; j++) { const p = []; for (let i = 0; i <= 8; i++) { const g = -1 + i / 4, a = turn, u = g * r * 0.8, v = j * r * 0.42 + (1 - g * g) * r * 0.25; p.push([x + u * cos(a) - v * sin(a), y + u * sin(a) + v * cos(a)]); } line(p); }
     stroke(1.2, 'ffc2d1', alpha);
@@ -204,12 +316,25 @@ var Neko = (function () {
     const dx = b.D[0] - b.C[0], dy = b.D[1] - b.C[1], d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
     const kx = b.C[0] + dx * 0.4, ky = b.C[1] + dy * 0.4;
     begin(); line([[kx + uy * 8.5, ky - ux * 8.5], [kx + ux * 1.5, ky + uy * 1.5], [kx - uy * 8.5, ky + ux * 8.5]]); stroke(3.8, 'e23b3b');
-    begin(); oval(kx - uy * 9 - ux, ky + ux * 9 - uy, 2.9, 2.9); fill('ffc928');
+    const bell = [kx - uy * 9 - ux, ky + ux * 9 - uy];
+    if (!px) { begin(); oval(bell[0], bell[1], 2.9, 2.9); fill('ffc928'); }
     begin(); headShape(at, b.D, p.hr); fill(c.body);
     if (c.stripe) { begin(); [[-1, 0], [3, 0], [7, 0]].forEach(q => line([at(q[0], -11), at(q[0] * 0.7 + 1, -6.5)])); stroke(2, c.stripe); }
-    // 目
+    if (px) pxFace(p, c, at, bell); else smoothFace(p, c, at);
+    // 前足を上げているときは、顔に隠れないように前足をもう一度重ねる
+    const over = (q, y, col) => {
+      if (y >= -20) return;
+      begin();
+      if (px) { limb(q[1], 4.6, q[2], 3.6); oval(q[2][0] + 1.6, q[2][1] + 0.2, 5, 3.4); pxInset(ink(col), ink(c.shade), ink(c.line)); stamp([q[2][0] + 1.6, q[2][1] + 0.2], 1, 1, 'f08a9b'); }
+      else { limb(q[1], 4.6, q[2], 3.8); oval(q[2][0] + 1.6, q[2][1] + 0.2, 5.4, 4.2); stroke(3, c.line); fill(col); }
+    };
+    over(b.ff, p.ffy, c.far); over(b.nf, p.nfy, c.body);
+    if (ex && ex.carry > 0.05) { const m = at(10, 14); yarn(m[0], m[1], 8.5 * ex.carry, ex.turn || 0, 1); }
+    return b;
+  }
+  function smoothFace(p, c, at) {
     const e1 = at(-3.5, -0.5), e2 = at(7.5, -0.5);
-    if (p.eye < -0.5) { // 目を回している
+    if (p.eye < -0.5) {
       begin(); [[-3.5, 1], [7.5, 1]].forEach(q => { line([at(q[0] - 2.6, -3), at(q[0] + 2.6, 2.2)]); line([at(q[0] + 2.6, -3), at(q[0] - 2.6, 2.2)]); }); stroke(1.8, c.eye);
     } else if (p.eye < 0.25) {
       begin(); [-3.5, 7.5].forEach(x => line([at(x - 3, -0.6), at(x - 1.4, 0.9), at(x + 1.4, 0.9), at(x + 3, -0.6)])); stroke(1.8, c.body === 'fafafa' ? '3a3a40' : c.eye);
@@ -222,12 +347,20 @@ var Neko = (function () {
     }
     if (p.mouth > 0.1) { const m = at(2.6, 7); begin(); oval(m[0], m[1], 3, 3.8 * p.mouth, p.hr); fill('c8324a'); }
     const ns = at(2.6, 4); begin(); oval(ns[0], ns[1], 1.7, 1.2, p.hr); fill('f08a9b');
-    // 前足を上げているときは、顔に隠れないように前足をもう一度重ねる
-    const over = (q, y, col) => { if (y < -20) { begin(); limb(q[1], 4.6, q[2], 3.8); oval(q[2][0] + 1.6, q[2][1] + 0.2, 5.4, 4.2); stroke(3, c.line); fill(col); } };
-    over(b.ff, p.ffy, c.far); over(b.nf, p.nfy, c.body);
-    if (ex && ex.carry > 0.05) { const m = at(10, 14); yarn(m[0], m[1], 8.5 * ex.carry, ex.turn || 0, 1); }
-    if (opts.bones) drawBones(b);
-    return b;
+  }
+  function pxFace(p, c, at, bell) {
+    const eye = c.pxEye || c.eye, cu = cp / unit, flip = Math.floor(S.clock * 6) % 2;
+    stamp(bell, 1, 1, 'ffc928');
+    stamp(at(-7.6, -11.5), 1, 1, 'f08a9b'); stamp(at(8.6, -11.5), 1, 1, 'f08a9b');
+    [-3.5, 7.5].forEach((x, k) => {
+      if (p.eye < -0.5) stamp(at(x, -0.5 + ((flip + k) % 2 ? cu / 2 : -cu / 2)), 1, 1, eye);
+      else if (p.eye < 0.25) stamp(at(x, 1), 2, 1, eye);
+      else if (p.eye < 0.7) stamp(at(x, 0.5), 1, 1, eye);
+      else stamp(at(x, -0.5), 1, 2, eye);
+    });
+    const ns = block(at(2.6, 4.6), 1, 1);
+    dab(ns[0], ns[1], ink('f08a9b'));
+    if (p.mouth > 0.3) { dab(ns[0], ns[1] + 1, ink('c8324a')); if (p.mouth > 0.75) dab(ns[0], ns[1] + 2, ink('c8324a')); }
   }
   function drawBones(b) {
     const chains = [[b.H, b.C, b.D], b.tail, b.nf, b.ff, b.nb, b.fb];
@@ -241,7 +374,23 @@ var Neko = (function () {
     O: [[[3, 0], [6, 0], [8.5, 3], [8.5, 7], [6, 10], [3, 10], [0.5, 7], [0.5, 3], [3, 0]]], W: [[[0, 0], [2, 10], [5, 4], [8, 10], [10, 0]]],
     '!': [[[1, 0], [1, 6]], [[1, 9.4], [1, 10]]], Z: [[[0, 0], [7, 0], [0, 10], [7, 10]]] };
   const WIDE = { M: 11, E: 9, O: 11.5, W: 13, '!': 4, Z: 9 };
+  const FONT = { M: ['10001', '11011', '10101', '10001', '10001'], E: ['1111', '1000', '1110', '1000', '1111'], O: ['0110', '1001', '1001', '1001', '0110'],
+    W: ['10001', '10001', '10101', '11011', '10001'], '!': ['1', '1', '1', '0', '1'], Z: ['1111', '0010', '0100', '1000', '1111'] };
+  function pxText(s, x, y, a, col) {
+    if (a < 0.5) return;
+    let w = -1; for (const ch of s) w += FONT[ch][0].length + 1;
+    const o = block([x, y], 0, 0), cells = [];
+    let i0 = o[0] - Math.round(w / 2);
+    for (const ch of s) {
+      FONT[ch].forEach((row, r) => { for (let k = 0; k < row.length; k++) if (row[k] === '1') cells.push([i0 + k, o[1] + r]); });
+      i0 += FONT[ch][0].length + 1;
+    }
+    const edge = ink('ffffff'), body = ink(col || '18181c');
+    cells.forEach(q => { for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) dab(q[0] + di, q[1] + dj, edge); });
+    cells.forEach(q => dab(q[0], q[1], body));
+  }
   function text(s, x, y, k, a, col) {
+    if (px) { pxText(s, x, y, a, col); return; }
     let w = 0; for (const ch of s) w += WIDE[ch];
     begin(); let cx = x - w * k / 2;
     for (const ch of s) { GLYPH[ch].forEach(g => line(g.map(q => [cx + q[0] * k, y + q[1] * k]))); cx += WIDE[ch] * k; }
@@ -265,6 +414,7 @@ var Neko = (function () {
   function input(type, v) {
     if (type === 'up' && !S.down) return;
     if (type === 'reset') {
+      held.n = 0;
       Object.assign(S, { down: false, dragged: 0, carrying: false, carry: 0, ball: null, act: null, force: null, scroll: 0, meow: 0, sound: 0, swayUntil: 0, rev: [], vx: 0, vy: 0 });
       return;
     }
@@ -404,38 +554,57 @@ var Neko = (function () {
   }
   const flat = (s, ox, oy) => { M = [s, 0, 0, s, ox || 0, oy || 0]; unit = s; };
 
+  let held = { n: 0, name: '', t: 0 };
+  function pxDot() {
+    const h = G / 2, dark = ink('18181c'), gold = ink('ffc928');
+    for (let j = -2; j <= 1; j++) for (let i = -2; i <= 1; i++) {
+      const edgeI = i === -2 || i === 1, edgeJ = j === -2 || j === 1;
+      if (!edgeI && !edgeJ) dab(h + i, h + j, gold); else if (!(edgeI && edgeJ)) dab(h + i, h + j, dark);
+    }
+  }
+
   // ポインタ位置(追いかけモードでは猫の位置)を原点とした描画命令を作り、使った長さを返す
   function draw() {
+    const pixel = opts.style === 'pixel';
+    if (pixel && held.n && held.name === S.name && !S.ball && S.clock - held.t < 1 / 12 - 1 / 120) { n = held.n; return n; }
     n = 0;
     const s = opts.scale, p = S.cur;
+    if (pixel) pxStart(reach(), s);
     if (S.ball) { flat(s); const b = ballView(); yarn(b.x / s, b.y / s, 8.5, S.ball.x / s / 8.5, max(0, b.alpha)); }
-    place(p, S.face, s, S.pitch, 0, 0);
+    place(p, pixel ? S.dir : S.face, s, pixel ? 0 : S.pitch, 0, 0);
     drawCat(p, { carry: S.carry, turn: S.turn });
     const hx = M[0] * (p.cx + p.dx) + M[2] * (p.cy + p.dy) + M[4], hy = M[1] * (p.cx + p.dx) + M[3] * (p.cy + p.dy) + M[5];
     flat(s);
     if (S.meow > 0) { const u = 1 - S.meow / TIME.meow, k = 0.7 + 0.5 * min(1, u * 6); text('MEOW!', hx / s, hy / s - 34 - 6 * u - 5 * k, k, min(1, (1 - u) * 5)); }
-    if (S.name === 'sleep') for (let i = 0; i < 3; i++) { const u = ((S.fx / 3 + i / 3) % 1); if (S.fx > i) text('Z', hx / s + S.dir * (10 + u * 14), hy / s - 24 - u * 34, 0.5 + u * 0.55, sin(u * PI)); }
+    if (S.name === 'sleep') for (let i = 0; i < 3; i++) { const u = ((S.fx / 3 + i / 3) % 1); if (S.fx > i) text('Z', hx / s + S.dir * (10 + u * 14), hy / s - 24 - u * 34 - (pixel ? 10 : 0), 0.5 + u * 0.55, sin(u * PI)); }
     if (S.name === 'load') for (let i = 0; i < 3; i++) { const u = max(0, sin(S.fx * 6 - i * 0.9)); begin(); oval(hx / s + (i - 1) * 10, hy / s - 29 - u * 5, 3, 3); stroke(4, 'ffffff'); fill('18181c'); }
     if (S.name === 'spin' && S.t > 0.5) for (let i = 0; i < 3; i++) { const g = S.fx * 5 + i * TAU / 3; begin(); star(hx / s + cos(g) * 19, hy / s - 15 + sin(g) * 6, 5); stroke(3, 'ffffff'); fill('ffc928'); }
-    if (opts.dot && opts.mode === 'replace') { flat(1); begin(); oval(0, 0, 2.6, 2.6); stroke(3.4, 'ffffff'); stroke(1.4, '18181c'); fill('ffc928'); }
+    if (opts.dot && opts.mode === 'replace') {
+      if (pixel) pxDot(); else { flat(1); begin(); oval(0, 0, 2.6, 2.6); stroke(3.4, 'ffffff'); stroke(1.4, '18181c'); fill('ffc928'); }
+    }
+    if (pixel) { pxFlush(); held = { n, name: S.name, t: S.clock }; }
     return n;
   }
   function star(x, y, r) { const p = []; for (let i = 0; i < 10; i++) { const a = -PI / 2 + i * PI / 5, q = i % 2 ? r * 0.45 : r; p.push([x + cos(a) * q, y + sin(a) * q]); } poly(p); }
 
   // 1コマだけ描く(コマ一覧と骨格表示用)。u は 0〜1、原点は猫の中央の地面
   function frame(name, u, scale) {
-    n = 0;
+    n = 0; held.n = 0;
     const loop = name === 'walk' || name === 'run' || name === 'carry' || name === 'scroll';
     const p = pose(name, u * TIME[name], loop ? u * TAU : 0, 1);
+    if (opts.style === 'pixel') pxStart(165 * scale, scale);
     place(p, 1, scale, 0, HOT.x * scale, HOT.y * scale);
-    drawCat(p, { carry: name === 'carry' ? 1 : 0 });
+    const b = drawCat(p, { carry: name === 'carry' ? 1 : 0 });
+    if (px) pxFlush();
+    if (opts.bones) drawBones(b);
     return n;
   }
 
   return {
     buf, opts, input, play, update, draw, frame,
     times: TIME,
-    set(k, v) { if (k in opts) opts[k] = v; },
+    set(k, v) { if (k in opts) { opts[k] = v; held.n = 0; } },
+    get cell() { return cellOf(opts.scale); },
     get state() { return S.name; },
     get carrying() { return S.carrying; },
     get x() { return S.x; }, get y() { return S.y; },
