@@ -33,8 +33,13 @@ func countCatColors(_ file: String) -> [String: Int] {
 func countBlendedPixels(_ beforeFile: String, _ afterFile: String) -> (changed: Int, blended: Int) {
     guard let a = FileManager.default.contents(atPath: beforeFile), let b = FileManager.default.contents(atPath: afterFile),
           let before = NSBitmapImageRep(data: a), let after = NSBitmapImageRep(data: b) else { return (0, 0) }
-    let palette: [[CGFloat]] = [0xffffff, 0x18181c, 0x303038, 0xffd21f, 0xffc928, 0xe23b3b, 0xf08a9b, 0x3f3f4a, 0xc8324a].map {
-        [CGFloat(($0 >> 16) & 255) / 255, CGFloat(($0 >> 8) & 255) / 255, CGFloat($0 & 255) / 255]
+    let hexes: [Int] = [0xffffff, 0x18181c, 0x303038, 0xffd21f, 0xffc928, 0xe23b3b, 0xf08a9b, 0x3f3f4a, 0xc8324a]
+    var palette: [[CGFloat]] = []
+    for hex in hexes {
+        let red = CGFloat((hex >> 16) & 255) / 255
+        let green = CGFloat((hex >> 8) & 255) / 255
+        let blue = CGFloat(hex & 255) / 255
+        palette.append([red, green, blue])
     }
     let screen = NSScreen.screens[0], scale = CGFloat(after.pixelsWide) / screen.frame.width, mouse = NSEvent.mouseLocation
     let cx = Int(mouse.x * scale), cy = Int((screen.frame.height - mouse.y) * scale), r = Int(110 * scale)
@@ -42,10 +47,15 @@ func countBlendedPixels(_ beforeFile: String, _ afterFile: String) -> (changed: 
     for y in max(0, cy - r)..<min(after.pixelsHigh, cy + r) {
         for x in max(0, cx - r)..<min(after.pixelsWide, cx + r) {
             guard let p = before.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), let q = after.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-            let now = [q.redComponent, q.greenComponent, q.blueComponent], old = [p.redComponent, p.greenComponent, p.blueComponent]
-            guard (0..<3).contains(where: { abs(now[$0] - old[$0]) > 0.03 }) else { continue }
+            let now: [CGFloat] = [q.redComponent, q.greenComponent, q.blueComponent]
+            let old: [CGFloat] = [p.redComponent, p.greenComponent, p.blueComponent]
+            var moved = false
+            for i in 0..<3 where abs(now[i] - old[i]) > 0.03 { moved = true }
+            if !moved { continue }
             changed += 1
-            if !palette.contains(where: { c in (0..<3).allSatisfy { abs(now[$0] - c[$0]) < 0.08 } }) { blended += 1 }
+            var pure = false
+            for c in palette where abs(now[0] - c[0]) < 0.08 && abs(now[1] - c[1]) < 0.08 && abs(now[2] - c[2]) < 0.08 { pure = true }
+            if !pure { blended += 1 }
         }
     }
     return (changed, blended)
