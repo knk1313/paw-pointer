@@ -24,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: 起動と終了
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        defaults.register(defaults: ["coat": "black", "scale": 0.7, "mode": "replace", "dot": true, "sound": true, "sleepAfter": 30.0])
+        defaults.register(defaults: ["coat": "black", "scale": 0.5, "mode": "follow", "style": "pixel", "dot": true, "sound": true, "sleepAfter": 30.0])
         guard let file = Bundle.main.url(forResource: "cat", withExtension: "js"),
               let source = try? String(contentsOf: file, encoding: .utf8),
               let engine = CatEngine(source: source) else {
@@ -42,8 +42,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         makeStatusItem()
         watchMouse()
         watchLaunches()
-        HotKey.register()
-        NotificationCenter.default.addObserver(self, selector: #selector(togglePause), name: .togglePause, object: nil)
 
         volume = SystemVolume.read()
         let timer = Timer(timeInterval: 0.2, target: self, selector: #selector(watchSystem), userInfo: nil, repeats: true)
@@ -178,7 +176,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func applySettings() {
         engine.set("coat", defaults.string(forKey: "coat") ?? "black")
         engine.set("scale", defaults.double(forKey: "scale"))
-        engine.set("mode", defaults.string(forKey: "mode") ?? "replace")
+        engine.set("mode", defaults.string(forKey: "mode") ?? "follow")
+        engine.set("style", defaults.string(forKey: "style") ?? "pixel")
         engine.set("dot", defaults.bool(forKey: "dot"))
         engine.set("sleepAfter", defaults.double(forKey: "sleepAfter"))
     }
@@ -208,10 +207,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let pause = item(paused ? "再開" : "一時停止", #selector(togglePause))
-        pause.keyEquivalent = "c"
-        pause.keyEquivalentModifierMask = [.control, .option]
         menu.addItem(pause)
         menu.addItem(.separator())
+        menu.addItem(choices("見た目", key: "style", [("ドット絵", "pixel"), ("なめらか", "smooth")]))
         menu.addItem(choices("色", key: "coat", [("黒", "black"), ("茶トラ", "orange"), ("グレー", "gray"), ("白", "white")]))
         menu.addItem(choices("大きさ", key: "scale", [("小", 0.5), ("中", 0.7), ("大", 1.0), ("特大", 1.4)]))
         menu.addItem(choices("動き方", key: "mode", [("カーソルを猫に置き換える", "replace"), ("カーソルを追いかける", "follow")]))

@@ -7,7 +7,7 @@ mkdir -p build/smoke
 xcrun swiftc -swift-version 5 tests/smoke.swift -o build/smoke-check
 echo "起動前"; build/smoke-check cursor visible
 screencapture -x build/smoke/before.png
-"build/Paw Pointer.app/Contents/MacOS/PawPointer" 2> build/smoke/app.log &
+"build/Paw Pointer.app/Contents/MacOS/PawPointer" -mode replace -scale 0.7 2> build/smoke/app.log &
 PID=$!
 trap 'kill $PID 2>/dev/null || true' EXIT
 sleep 4
