@@ -71,7 +71,21 @@ if mode == "blend" {
     let file = CommandLine.arguments.dropFirst(2).first ?? ""
     let pixels = countBlendedPixels("build/smoke/before.png", file)
     print("\(file): 変わった画素 \(pixels.changed)、中間の色の画素 \(pixels.blended)")
-    if CommandLine.arguments.count > 3 { dump(file) }
+    if CommandLine.arguments.count > 3 {
+        dump(file)
+        if let data = FileManager.default.contents(atPath: file), let image = NSBitmapImageRep(data: data) {
+            let mouse = NSEvent.mouseLocation, cx = Int(mouse.x), cy = Int(NSScreen.screens[0].frame.height - mouse.y)
+            var seen: [String: Int] = [:]
+            for y in (cy - 90)..<(cy + 60) {
+                for x in (cx - 130)..<(cx + 30) {
+                    guard x >= 0, y >= 0, x < image.pixelsWide, y < image.pixelsHigh, let c = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                    let key = String(format: "%02x%02x%02x", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+                    seen[key, default: 0] += 1
+                }
+            }
+            print("色の数:", seen.sorted { $0.value > $1.value }.prefix(24).map { "\($0.key)=\($0.value)" }.joined(separator: " "))
+        }
+    }
     exit(0)
 }
 if mode == "colors" {

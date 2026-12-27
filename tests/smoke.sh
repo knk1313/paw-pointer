@@ -29,7 +29,7 @@ screencapture -x build/smoke/click.png
 for i in 1 2 3 4 5 6; do screencapture -x build/smoke/t$i.png; done
 sleep 2
 screencapture -x build/smoke/rest.png
-build/smoke-check blend build/smoke/click.png
+build/smoke-check blend build/smoke/click.png dump
 for i in 1 2 3 4 5 6; do build/smoke-check blend build/smoke/t$i.png; done
 build/smoke-check blend build/smoke/rest.png dump
 build/smoke-check colors
