@@ -44,10 +44,10 @@ test('stays on the pointer in replace mode and stops near it in follow mode', ()
   let N = start(); N.update(DT, 900, 700); assert.equal(N.x, 900); assert.equal(N.y, 700);
   N = start(); N.set('mode', 'follow'); N.update(DT, 1000, 300); assert(N.x < 500); run(N, 4, () => [1000, 300]); assert(Math.abs(N.x - 1000) <= 41); assert.notEqual(N.state, 'run');
 });
-test('keeps every pose inside the window', () => {
+test('keeps every pose inside the window, in both styles', () => {
   let worst = 0;
-  for (const name of Object.keys(fresh().times)) for (const d of [-1, 1]) {
-    const N = start(); run(N, 0.5, t => [400 + d * 120 * t, 300]); N.play(name, 3);
+  for (const style of ['pixel', 'smooth']) for (const name of Object.keys(fresh().times)) for (const d of [-1, 1]) {
+    const N = start(); N.set('style', style); run(N, 0.5, t => [400 + d * 120 * t, 300]); N.play(name, 3);
     for (let i = 0; i < 180; i++) { N.update(DT, N.x, N.y); worst = Math.max(worst, extent(N)); }
   }
   assert(worst + 3 <= fresh().reach, `最大 ${worst.toFixed(1)} / 範囲 ${fresh().reach}`);
@@ -83,6 +83,35 @@ test('forgets carried yarn, queued moves and queued sound on reset, so nothing r
   assert.equal(N.takeSound(), 0); assert.equal(N.carrying, false);
   const seen = run(N, 1); ['spin', 'meow', 'scroll', 'carry'].forEach(x => assert(!seen.has(x), x));
   assert(N.fps < 60);
+});
+function points(N) {
+  const n = N.draw(), out = []; let k = 0;
+  while (k < n) {
+    const op = N.buf[k++];
+    if (op === 1 || op === 2) { out.push(N.buf[k], N.buf[k + 1]); k += 2; }
+    else if (op === 5) k += 4; else if (op === 6) k += 5;
+  }
+  return out;
+}
+test('draws only whole cells in pixel style, at every size and in every state', () => {
+  for (const scale of [0.5, 0.7, 1, 1.4]) for (const name of Object.keys(fresh().times)) {
+    const N = start(); N.set('scale', scale); N.play(name, 3);
+    assert(N.cell >= 2 && Number.isInteger(N.cell));
+    for (let i = 0; i < 40; i++) { N.update(DT, 400 + i * 3, 300); assert(points(N).every(v => v % N.cell === 0), `${name} ${scale}`); }
+  }
+});
+test('draws curves in smooth style', () => {
+  const N = start(); N.set('style', 'smooth'); N.update(DT, 400, 300);
+  assert(points(N).some(v => !Number.isInteger(v)));
+});
+test('holds each sprite frame for a twelfth of a second in pixel style, and redraws every frame in smooth style', () => {
+  const changes = style => {
+    const N = start(); N.set('style', style); let last = '', count = 0;
+    for (let i = 0; i < 60; i++) { N.update(DT, 400 + i * 4, 300); const now = Array.from(N.buf.subarray(0, N.draw())).join(); if (now !== last) count++; last = now; }
+    return count;
+  };
+  const pixel = changes('pixel'); assert(pixel >= 9 && pixel <= 14, `pixel ${pixel}`);
+  assert(changes('smooth') >= 55);
 });
 test('survives invalid input', () => { const N = start(); N.update(NaN, NaN, Infinity); N.update(100, 1e6, -1e6); N.play('nothing'); N.set('nothing', 1); run(N, 0.5); });
 { const N = start(); const t0 = process.hrtime.bigint(); for (let i = 0; i < 6000; i++) { N.update(DT, 400 + i, 300); N.draw(); } console.log(`1コマの計算 ${(Number(process.hrtime.bigint() - t0) / 6e9).toFixed(3)} ms、命令 ${N.draw()} 個`); }
