@@ -366,7 +366,7 @@ var Neko = (function () {
   // ---------------------------------------------------------------- 状態
   const S = {
     name: 'idle', t: 0, ph: 0, dir: -1, still: 0, vx: 0, vy: 0, speed: 0,
-    x: 0, y: 0, px: 0, py: 0, ready: false, act: null, force: null, cur: mix(), loading: false,
+    x: 0, y: 0, px: 0, py: 0, ready: false, act: null, force: null, cur: mix(), loading: false, loadUntil: 0,
     down: false, pressed: false, dragged: 0, carry: 0, carrying: false, ball: null, scroll: 0, meow: 0, sound: 0, fx: 0,
     ext: 0, sgn: 0, lastX: 0, rev: [], clock: 0, nextIdle: 7, swayUntil: 0, moving: false
   };
@@ -394,7 +394,10 @@ var Neko = (function () {
     }
     else if (type === 'scroll') { S.scroll = 0.35; S.ph += clamp(v, -30, 30) * 0.07; }
     else if (type === 'volume') { S.still = min(S.still, 1); meow(); }
-    else if (type === 'loading') S.loading = !!v;
+    else if (type === 'loading') {
+      S.loading = !!v;
+      if (v) { S.loadUntil = S.clock + 1.2; if (S.act && (S.act.name === 'stretch' || S.act.name === 'roll' || S.act.name === 'groom')) S.act = null; }
+    }
   }
   // 動きを名前で指定して試す(デモとメニュー用)
   function play(name, sec) {
@@ -445,8 +448,8 @@ var Neko = (function () {
     let wx = 0, wy = 0;
     if (F.going) {
       if (d > 220 * s) F.run = true;
-      const pace = min(F.run ? clamp(d * 2, 760 * s, 1500 * s) : 170 * s, Math.sqrt(2 * 2600 * s * d));
-      if (d < 1 + 2 * s && S.speed < 60 * s + 20) { F.going = false; F.wait = 0; F.bx += ex; F.by += ey; S.vx = 0; S.vy = 0; }
+      const pace = min(F.run ? clamp(d * 2, 760 * s, 1500 * s) : 170 * s, Math.sqrt(2 * 2600 * s * d), dt > 0 ? d / dt : 0);
+      if (d < 0.5 || (d < 1 + 2 * s && S.speed < 60 * s + 20)) { F.going = false; F.wait = 0; F.bx += ex; F.by += ey; S.vx = 0; S.vy = 0; }
       else { wx = ex / d * pace; wy = ey / d * pace; }
     }
     if (F.going || S.vx || S.vy) {
@@ -465,7 +468,7 @@ var Neko = (function () {
     if (S.scroll > 0) return 'scroll';
     if (S.moving) return S.speed > (opts.mode === 'follow' ? 320 * opts.scale : 520) ? 'run' : 'walk';
     if (S.meow > 0) return 'meow';
-    if (S.loading) return 'load';
+    if (S.loading || S.loadUntil > S.clock) return 'load';
     if (S.still > opts.sleepAfter) return 'sleep';
     if (S.still > opts.sleepAfter * 0.7) return 'lie';
     if (S.still > 1.8) return 'sit';
@@ -484,7 +487,7 @@ var Neko = (function () {
     const following = opts.mode === 'follow';
     if (following) follow(dt, px, py);
     else {
-      F.on = false; S.x = px; S.y = py;
+      F.on = false; F.going = false; F.wait = 0; S.x = px; S.y = py;
       if (dt > 0) { const k = 1 - Math.exp(-dt * 16); S.vx += ((S.x - ox) / dt - S.vx) * k; S.vy += ((S.y - oy) / dt - S.vy) * k; }
     }
     S.speed = Math.hypot(S.vx, S.vy);
@@ -497,7 +500,7 @@ var Neko = (function () {
     if (!following && S.rev.length < 3 && abs(S.vx) > 60) S.dir = S.vx > 0 ? 1 : -1;
 
     // 放っておくと、ときどき気まぐれに動く
-    if (!S.act && !S.force && !S.loading && S.still > S.nextIdle && S.still < opts.sleepAfter * 0.65) {
+    if (!S.act && !S.force && !S.loading && S.loadUntil <= S.clock && S.still > S.nextIdle && S.still < opts.sleepAfter * 0.65) {
       act(['stretch', 'groom', 'roll'][Math.floor(abs(sin(S.clock * 12.9)) * 2.999)]);
       S.nextIdle = S.still + 9;
     }
@@ -511,7 +514,7 @@ var Neko = (function () {
     S.fx += dt;
     const forced = S.force && S.force.name === name;
     const v = forced ? (name === 'run' ? 800 : 220) : S.speed;
-    if (name === 'walk' || name === 'carry') S.ph += dt * clamp(v / opts.scale / (following ? 14 : 22), 5, 19);
+    if ((name === 'walk' || name === 'carry') && (!following || S.moving || forced)) S.ph += dt * clamp(v / opts.scale / (following ? 14 : 22), 5, 19);
     else if (name === 'run') S.ph += dt * clamp(v / opts.scale / 48, 14, 24);
     else if (name === 'scroll' && forced) S.ph += dt * 8;
 
@@ -600,7 +603,7 @@ var Neko = (function () {
     get reach() { return reach(); },
     // 1秒に何回描けば足りるか。止まっているときは減らして電池を節約する
     get fps() {
-      if (S.moving || F.going || F.wait > 0 || S.act || S.force || S.ball || S.carrying || S.meow > 0 || S.scroll > 0 || S.swayUntil > S.clock || S.t < 0.6) return 60;
+      if (S.moving || F.going || F.wait > 0 || S.loadUntil > S.clock || S.act || S.force || S.ball || S.carrying || S.meow > 0 || S.scroll > 0 || S.swayUntil > S.clock || S.t < 0.6) return 60;
       return S.name === 'sleep' ? 10 : S.name === 'lie' ? 12 : 24;
     },
     takeSound() { const v = S.sound; S.sound = 0; return v; }
