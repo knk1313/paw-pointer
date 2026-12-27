@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        try: [1, 2]
+        try: [1, 2, 3, 4]
     runs-on: macos-15
     timeout-minutes: 15
     steps:

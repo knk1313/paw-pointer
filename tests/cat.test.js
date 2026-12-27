@@ -163,6 +163,12 @@ test('shows each eye at least two cells big in pixel style, also while lying dow
     }
   }
 });
+test('does not count pointer movement from before a click as a drag, so a plain click never picks up the yarn', () => {
+  const N = start(); N.input('down', 0); N.update(DT, 440, 300); assert.equal(N.carrying, false);
+  N.input('up', 0);
+  const seen = run(N, 1.5); assert(!seen.has('carry'));
+  assert([...grid(N).out.values()].every(v => v !== 'e4567b'));
+});
 test('redraws at once after a reset in pixel style, so dropped yarn does not linger', () => {
   const N = start(); N.input('down', 0); run(N, 0.5, t => [400 + 900 * t, 300]); N.input('up', 0); N.update(DT, N.x, N.y); N.draw();
   N.input('reset');

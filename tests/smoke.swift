@@ -33,7 +33,7 @@ func countCatColors(_ file: String) -> [String: Int] {
 func countBlendedPixels(_ beforeFile: String, _ afterFile: String) -> (changed: Int, blended: Int) {
     guard let a = FileManager.default.contents(atPath: beforeFile), let b = FileManager.default.contents(atPath: afterFile),
           let before = NSBitmapImageRep(data: a), let after = NSBitmapImageRep(data: b) else { return (0, 0) }
-    let hexes: [Int] = [0xffffff, 0x18181c, 0x303038, 0xffd21f, 0xffc928, 0xe23b3b, 0xf08a9b, 0x3f3f4a, 0xc8324a]
+    let hexes: [Int] = [0xffffff, 0x18181c, 0x303038, 0xffd21f, 0xffc928, 0xe23b3b, 0xf08a9b, 0x3f3f4a, 0xc8324a, 0xe4567b, 0xffc2d1]
     var palette: [[CGFloat]] = []
     for hex in hexes {
         let red = CGFloat((hex >> 16) & 255) / 255
@@ -67,42 +67,18 @@ if mode == "cursor" {
     print("本物のカーソル: \(actual)(期待: \(expected))")
     exit(actual == expected ? 0 : 1)
 }
-if mode == "click" {
-    post(.leftMouseDown, CGPoint(x: 595, y: 300))
-    post(.leftMouseUp, CGPoint(x: 595, y: 300))
-    exit(0)
-}
-if mode == "blend" {
-    let file = CommandLine.arguments.dropFirst(2).first ?? ""
-    let pixels = countBlendedPixels("build/smoke/before.png", file)
-    print("\(file): 変わった画素 \(pixels.changed)、中間の色の画素 \(pixels.blended)")
-    if CommandLine.arguments.count > 3 {
-        dump(file)
-        if let data = FileManager.default.contents(atPath: file), let image = NSBitmapImageRep(data: data) {
-            let mouse = NSEvent.mouseLocation, cx = Int(mouse.x), cy = Int(NSScreen.screens[0].frame.height - mouse.y)
-            var seen: [String: Int] = [:]
-            for y in (cy - 90)..<(cy + 60) {
-                for x in (cx - 130)..<(cx + 30) {
-                    guard x >= 0, y >= 0, x < image.pixelsWide, y < image.pixelsHigh, let c = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-                    let key = String(format: "%02x%02x%02x", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
-                    seen[key, default: 0] += 1
-                }
-            }
-            print("色の数:", seen.sorted { $0.value > $1.value }.prefix(24).map { "\($0.key)=\($0.value)" }.joined(separator: " "))
-        }
-    }
-    exit(0)
-}
 if mode == "colors" {
     let before = countCatColors("build/smoke/before.png"), after = countCatColors("build/smoke/click.png")
     print("猫の色(起動前):", before)
     print("猫の色(起動後):", after)
     let shown = !after.isEmpty && after.allSatisfy { $0.value > (before[$0.key] ?? 0) + 2 }
-    let pixels = countBlendedPixels("build/smoke/before.png", "build/smoke/click.png")
-    print("変わった画素 \(pixels.changed)、中間の色の画素 \(pixels.blended)")
-    if pixels.blended * 20 > pixels.changed {
-        print("コマが重なって見えています")
-        exit(1)
+    for file in ["build/smoke/click.png", "build/smoke/click2.png"] {
+        let pixels = countBlendedPixels("build/smoke/before.png", file)
+        print("\(file): 変わった画素 \(pixels.changed)、中間の色の画素 \(pixels.blended)")
+        if pixels.blended * 20 > pixels.changed {
+            print("コマが重なって見えています")
+            exit(1)
+        }
     }
     print(shown ? "猫が画面に出ています" : "猫が画面に見つかりません")
     exit(shown ? 0 : 1)

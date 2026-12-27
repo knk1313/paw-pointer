@@ -22,18 +22,24 @@ final class CatWindow: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
+/// 中身が変わっても、前の絵から少しずつ切り替える動き(フェード)をしないレイヤー
+final class StillLayer: CALayer {
+    override func action(forKey event: String) -> CAAction? { nil }
+}
+
 final class CatView: NSView {
     let engine: CatEngine
 
     init(engine: CatEngine) {
         self.engine = engine
         super.init(frame: NSRect(x: 0, y: 0, width: 220, height: 220))
-        wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
-        layer?.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+        wantsLayer = true
     }
 
     required init?(coder: NSCoder) { fatalError("使わない") }
+
+    override func makeBackingLayer() -> CALayer { StillLayer() }
 
     override var isFlipped: Bool { true } // yを下向きにして cat.js とそろえる
     override var isOpaque: Bool { false }

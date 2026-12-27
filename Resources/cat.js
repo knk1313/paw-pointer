@@ -401,7 +401,7 @@ var Neko = (function () {
   const S = {
     name: 'idle', t: 0, ph: 0, dir: -1, face: -1, pitch: 0, still: 0, vx: 0, vy: 0, speed: 0,
     x: 0, y: 0, px: 0, py: 0, ready: false, act: null, force: null, cur: mix(), loading: false,
-    down: false, dragged: 0, carry: 0, carrying: false, turn: 0, ball: null, scroll: 0, meow: 0, sound: 0, fx: 0,
+    down: false, pressed: false, dragged: 0, carry: 0, carrying: false, turn: 0, ball: null, scroll: 0, meow: 0, sound: 0, fx: 0,
     ext: 0, sgn: 0, lastX: 0, rev: [], clock: 0, nextIdle: 7, swayUntil: 0, moving: false
   };
   function act(name) {
@@ -419,7 +419,7 @@ var Neko = (function () {
       return;
     }
     if (type !== 'loading' && type !== 'volume') { S.still = 0; if (S.name === 'sleep') act('wake'); }
-    if (type === 'down') { act(v === 0 ? 'left' : v === 1 ? 'right' : 'both'); if (v === 0) { S.down = true; S.dragged = 0; } }
+    if (type === 'down') { act(v === 0 ? 'left' : v === 1 ? 'right' : 'both'); if (v === 0) { S.down = true; S.dragged = 0; S.pressed = true; } }
     else if (type === 'drag') { S.down = true; }
     else if (type === 'up') {
       const s = opts.scale, limit = 290 * s;
@@ -484,7 +484,7 @@ var Neko = (function () {
     S.clock += dt;
     const mdx = px - S.px, mdy = py - S.py, ox = S.x, oy = S.y;
     shake(mdx);
-    if (S.down) { S.dragged += Math.hypot(mdx, mdy); if (S.dragged > 8) S.carrying = true; }
+    if (S.down) { if (S.pressed) S.pressed = false; else S.dragged += Math.hypot(mdx, mdy); if (S.dragged > 8) S.carrying = true; }
     S.px = px; S.py = py;
     if (opts.mode === 'follow') {
       // カーソルを追いかける。近くまで来たら止まる
