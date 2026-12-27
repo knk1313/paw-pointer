@@ -4,7 +4,6 @@
 //
 // 座標: xは右、yは下が正。猫の絵は「右向き・地面がy=0・体長およそ100」で作り、最後に大きさと向きを掛ける。
 // 描画命令: 0=パス開始 / 1 x y=移動 / 2 x y=線 / 4=閉じる / 5 r g b a=塗り / 6 幅 r g b a=線を引く
-// style が pixel のときは、同じ図形を粗いマス目に塗ってから、マスを四角として命令にする(ドット絵になる)。
 var Neko = (function () {
   'use strict';
   const PI = Math.PI, TAU = PI * 2;
@@ -32,7 +31,6 @@ var Neko = (function () {
   let M = [1, 0, 0, 1, 0, 0], unit = 1; // M: 変換行列, unit: 線の太さの倍率
   const room = k => n + k < buf.length;
 
-  // ドット絵: 1マスの大きさ(画面の点)は整数にして、どの画面でもにじまないようにする
   const cellOf = s => max(2, Math.round(3 * s));
   let px = false, cp = 2, G = 0, grid = new Uint8Array(0), mask = new Uint8Array(0), pal = [], palKey = {}, subs = [];
   function pxStart(half, s) {
@@ -48,7 +46,6 @@ var Neko = (function () {
     return palKey[key];
   }
   function dab(i, j, v) { if (v && i >= 0 && i < G && j >= 0 && j < G) grid[j * G + i] = v; }
-  // マスの中心が多角形の内側にあるマスを塗る
   function scan(p, t, v) {
     let y0 = Infinity, y1 = -Infinity, sx = 0, sy = 0, done = 0;
     for (const q of p) { y0 = min(y0, q[1]); y1 = max(y1, q[1]); sx += q[0]; sy += q[1]; }
@@ -76,7 +73,6 @@ var Neko = (function () {
       if (e2 <= dx) { e += dx; y0 += sy; }
     }
   }
-  // 閉じた形のふちは、形を1マス太らせて描く(あとから中を塗る)。開いた線は1マスの線にする
   function pxStroke(v) {
     let closed = false;
     for (const sp of subs) {
@@ -86,7 +82,6 @@ var Neko = (function () {
     if (!closed) return;
     for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) if (mask[j * G + i]) { dab(i, j, v); dab(i - 1, j, v); dab(i + 1, j, v); dab(i, j - 1, v); dab(i, j + 1, v); }
   }
-  // 設計上の座標 q を中心にした w×h マスの左上のマスを返す
   function block(q, w, h) {
     return [Math.round((M[0] * q[0] + M[2] * q[1] + M[4]) / cp + G / 2 - w / 2), Math.round((M[1] * q[0] + M[3] * q[1] + M[5]) / cp + G / 2 - h / 2)];
   }
@@ -94,7 +89,6 @@ var Neko = (function () {
     const o = block(q, w, h), v = ink(c, a);
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) dab(o[0] + i, o[1] + j, v);
   }
-  // 塗ったマスを、同じ色の横長・縦長の四角にまとめて命令にする
   function pxFlush() {
     px = false;
     const rects = pal.map(() => []);
@@ -327,7 +321,7 @@ var Neko = (function () {
   }
   function smoothFace(p, c, at) {
     const e1 = at(-3.5, -0.5), e2 = at(7.5, -0.5);
-    if (p.eye < -0.5) { // 目を回している
+    if (p.eye < -0.5) {
       begin(); [[-3.5, 1], [7.5, 1]].forEach(q => { line([at(q[0] - 2.6, -3), at(q[0] + 2.6, 2.2)]); line([at(q[0] + 2.6, -3), at(q[0] - 2.6, 2.2)]); }); stroke(1.8, c.eye);
     } else if (p.eye < 0.25) {
       begin(); [-3.5, 7.5].forEach(x => line([at(x - 3, -0.6), at(x - 1.4, 0.9), at(x + 1.4, 0.9), at(x + 3, -0.6)])); stroke(1.8, c.body === 'fafafa' ? '3a3a40' : c.eye);
@@ -341,7 +335,6 @@ var Neko = (function () {
     if (p.mouth > 0.1) { const m = at(2.6, 7); begin(); oval(m[0], m[1], 3, 3.8 * p.mouth, p.hr); fill('c8324a'); }
     const ns = at(2.6, 4); begin(); oval(ns[0], ns[1], 1.7, 1.2, p.hr); fill('f08a9b');
   }
-  // ドット絵の顔: 目は縦2マス、閉じると横2マス、目を回すと上下にちらつく
   function pxFace(p, c, at, bell) {
     const eye = c.pxEye || c.eye, cu = cp / unit, flip = Math.floor(S.clock * 6) % 2;
     stamp(bell, 1, 1, 'ffc928');
@@ -371,6 +364,7 @@ var Neko = (function () {
   const FONT = { M: ['10001', '11011', '10101', '10001', '10001'], E: ['1111', '1000', '1110', '1000', '1111'], O: ['0110', '1001', '1001', '1001', '0110'],
     W: ['10001', '10001', '10101', '11011', '10001'], '!': ['1', '1', '1', '0', '1'], Z: ['1111', '0010', '0100', '1000', '1111'] };
   function pxText(s, x, y, a, col) {
+    if (a < 0.5) return;
     let w = -1; for (const ch of s) w += FONT[ch][0].length + 1;
     const o = block([x, y], 0, 0), cells = [];
     let i0 = o[0] - Math.round(w / 2);
@@ -378,7 +372,7 @@ var Neko = (function () {
       FONT[ch].forEach((row, r) => { for (let k = 0; k < row.length; k++) if (row[k] === '1') cells.push([i0 + k, o[1] + r]); });
       i0 += FONT[ch][0].length + 1;
     }
-    const edge = ink('ffffff', a), body = ink(col || '18181c', a);
+    const edge = ink('ffffff'), body = ink(col || '18181c');
     cells.forEach(q => { for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) dab(q[0] + di, q[1] + dj, edge); });
     cells.forEach(q => dab(q[0], q[1], body));
   }
@@ -407,6 +401,7 @@ var Neko = (function () {
   function input(type, v) {
     if (type === 'up' && !S.down) return;
     if (type === 'reset') {
+      held.n = 0;
       Object.assign(S, { down: false, dragged: 0, carrying: false, carry: 0, ball: null, act: null, force: null, scroll: 0, meow: 0, sound: 0, swayUntil: 0, rev: [], vx: 0, vy: 0 });
       return;
     }
@@ -546,7 +541,6 @@ var Neko = (function () {
   }
   const flat = (s, ox, oy) => { M = [s, 0, 0, s, ox || 0, oy || 0]; unit = s; };
 
-  // ドット絵は1秒に12コマだけ描き直す(昔のゲームのコマ送りの動きになる)。離した糸玉があるあいだは毎回描く
   let held = { n: 0, name: '', t: 0 };
   function pxDot() {
     const h = G / 2, dark = ink('18181c'), gold = ink('ffc928');
@@ -559,7 +553,7 @@ var Neko = (function () {
   // ポインタ位置(追いかけモードでは猫の位置)を原点とした描画命令を作り、使った長さを返す
   function draw() {
     const pixel = opts.style === 'pixel';
-    if (pixel && held.n && held.name === S.name && !S.ball && S.clock - held.t < 1 / 12 - 1e-6) { n = held.n; return n; }
+    if (pixel && held.n && held.name === S.name && !S.ball && S.clock - held.t < 1 / 12 - 1 / 120) { n = held.n; return n; }
     n = 0;
     const s = opts.scale, p = S.cur;
     if (pixel) pxStart(reach(), s);
@@ -569,7 +563,7 @@ var Neko = (function () {
     const hx = M[0] * (p.cx + p.dx) + M[2] * (p.cy + p.dy) + M[4], hy = M[1] * (p.cx + p.dx) + M[3] * (p.cy + p.dy) + M[5];
     flat(s);
     if (S.meow > 0) { const u = 1 - S.meow / TIME.meow, k = 0.7 + 0.5 * min(1, u * 6); text('MEOW!', hx / s, hy / s - 34 - 6 * u - 5 * k, k, min(1, (1 - u) * 5)); }
-    if (S.name === 'sleep') for (let i = 0; i < 3; i++) { const u = ((S.fx / 3 + i / 3) % 1); if (S.fx > i) text('Z', hx / s + S.dir * (10 + u * 14), hy / s - 24 - u * 34, 0.5 + u * 0.55, sin(u * PI)); }
+    if (S.name === 'sleep') for (let i = 0; i < 3; i++) { const u = ((S.fx / 3 + i / 3) % 1); if (S.fx > i) text('Z', hx / s + S.dir * (10 + u * 14), hy / s - 24 - u * 34 - (pixel ? 10 : 0), 0.5 + u * 0.55, sin(u * PI)); }
     if (S.name === 'load') for (let i = 0; i < 3; i++) { const u = max(0, sin(S.fx * 6 - i * 0.9)); begin(); oval(hx / s + (i - 1) * 10, hy / s - 29 - u * 5, 3, 3); stroke(4, 'ffffff'); fill('18181c'); }
     if (S.name === 'spin' && S.t > 0.5) for (let i = 0; i < 3; i++) { const g = S.fx * 5 + i * TAU / 3; begin(); star(hx / s + cos(g) * 19, hy / s - 15 + sin(g) * 6, 5); stroke(3, 'ffffff'); fill('ffc928'); }
     if (opts.dot && opts.mode === 'replace') {

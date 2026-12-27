@@ -113,6 +113,21 @@ test('holds each sprite frame for a twelfth of a second in pixel style, and redr
   const pixel = changes('pixel'); assert(pixel >= 9 && pixel <= 14, `pixel ${pixel}`);
   assert(changes('smooth') >= 55);
 });
+test('draws letters in solid colours only in pixel style, so nothing see-through covers the cat', () => {
+  const alphas = N => { const n = N.draw(), out = []; let k = 0; while (k < n) { const op = N.buf[k++]; if (op === 1 || op === 2) k += 2; else if (op === 5) { out.push(N.buf[k + 3]); k += 4; } else if (op === 6) k += 5; } return out; };
+  for (const scale of [0.5, 1]) {
+    const N = start(); N.set('scale', scale); N.play('sleep', 9);
+    for (let i = 0; i < 480; i++) { N.update(DT, 400, 300); assert(alphas(N).every(a => a === 1), `sleep frame ${i}`); }
+    N.input('reset'); N.play('meow');
+    for (let i = 0; i < 60; i++) { N.update(DT, 400, 300); assert(alphas(N).every(a => a === 1), `meow frame ${i}`); }
+  }
+});
+test('redraws at once after a reset in pixel style, so dropped yarn does not linger', () => {
+  const N = start(); N.input('down', 0); run(N, 0.5, t => [400 + 900 * t, 300]); N.input('up', 0); N.update(DT, N.x, N.y); N.draw();
+  N.input('reset');
+  const now = Array.from(N.buf.subarray(0, N.draw())).join(); N.set('style', 'pixel');
+  assert.equal(now, Array.from(N.buf.subarray(0, N.draw())).join());
+});
 test('survives invalid input', () => { const N = start(); N.update(NaN, NaN, Infinity); N.update(100, 1e6, -1e6); N.play('nothing'); N.set('nothing', 1); run(N, 0.5); });
 { const N = start(); const t0 = process.hrtime.bigint(); for (let i = 0; i < 6000; i++) { N.update(DT, 400 + i, 300); N.draw(); } console.log(`1コマの計算 ${(Number(process.hrtime.bigint() - t0) / 6e9).toFixed(3)} ms、命令 ${N.draw()} 個`); }
 console.log(`${ok}件すべて成功`);
