@@ -67,6 +67,11 @@ if mode == "cursor" {
     print("本物のカーソル: \(actual)(期待: \(expected))")
     exit(actual == expected ? 0 : 1)
 }
+if mode == "click" {
+    post(.leftMouseDown, CGPoint(x: 595, y: 300))
+    post(.leftMouseUp, CGPoint(x: 595, y: 300))
+    exit(0)
+}
 if mode == "blend" {
     let file = CommandLine.arguments.dropFirst(2).first ?? ""
     let pixels = countBlendedPixels("build/smoke/before.png", file)
