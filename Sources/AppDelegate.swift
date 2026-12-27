@@ -80,8 +80,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             meow?.stop()
             meow?.play()
         }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         placeWindow(x: engine.x, y: engine.y)
         view.needsDisplay = true
+        view.displayIfNeeded()
+        CATransaction.commit()
     }
 
     /// 猫の基準の位置がウィンドウの中心に来るように置く

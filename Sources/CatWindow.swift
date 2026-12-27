@@ -29,6 +29,8 @@ final class CatView: NSView {
         self.engine = engine
         super.init(frame: NSRect(x: 0, y: 0, width: 220, height: 220))
         wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
+        layer?.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
     }
 
     required init?(coder: NSCoder) { fatalError("使わない") }
