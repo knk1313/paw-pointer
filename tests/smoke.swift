@@ -67,6 +67,13 @@ if mode == "cursor" {
     print("本物のカーソル: \(actual)(期待: \(expected))")
     exit(actual == expected ? 0 : 1)
 }
+if mode == "blend" {
+    let file = CommandLine.arguments.dropFirst(2).first ?? ""
+    let pixels = countBlendedPixels("build/smoke/before.png", file)
+    print("\(file): 変わった画素 \(pixels.changed)、中間の色の画素 \(pixels.blended)")
+    if CommandLine.arguments.count > 3 { dump(file) }
+    exit(0)
+}
 if mode == "colors" {
     let before = countCatColors("build/smoke/before.png"), after = countCatColors("build/smoke/click.png")
     print("猫の色(起動前):", before)

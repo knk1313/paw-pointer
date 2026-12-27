@@ -26,6 +26,12 @@ sleep 4
 build/smoke-check move
 build/smoke-check cursor hidden
 screencapture -x build/smoke/click.png
+for i in 1 2 3 4 5 6; do screencapture -x build/smoke/t$i.png; done
+sleep 2
+screencapture -x build/smoke/rest.png
+build/smoke-check blend build/smoke/click.png
+for i in 1 2 3 4 5 6; do build/smoke-check blend build/smoke/t$i.png; done
+build/smoke-check blend build/smoke/rest.png dump
 build/smoke-check colors
 sleep 3
 screencapture -x build/smoke/sit.png || true
