@@ -20,12 +20,14 @@ kill $PID; wait $PID 2>/dev/null || true
 if grep -q "cat.js のエラー" build/smoke/default.log; then cat build/smoke/default.log; exit 1; fi
 sleep 1
 echo "置き換えるモード"
-"$APP" -mode replace -scale 0.7 2> build/smoke/app.log &
+"$APP" -mode replace -scale 0.7 -coat black -style pixel 2> build/smoke/app.log &
 PID=$!
 sleep 4
 build/smoke-check move
-build/smoke-check cursor hidden
 screencapture -x build/smoke/click.png
+build/smoke-check cursor hidden
+sleep 3
+screencapture -x build/smoke/rest.png
 build/smoke-check colors
 sleep 3
 screencapture -x build/smoke/sit.png || true

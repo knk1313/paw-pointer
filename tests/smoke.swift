@@ -29,6 +29,37 @@ func countCatColors(_ file: String) -> [String: Int] {
     return count
 }
 
+func countBlendedPixels(_ beforeFile: String, _ afterFile: String) -> (changed: Int, blended: Int) {
+    guard let a = FileManager.default.contents(atPath: beforeFile), let b = FileManager.default.contents(atPath: afterFile),
+          let before = NSBitmapImageRep(data: a), let after = NSBitmapImageRep(data: b) else { return (0, 0) }
+    let hexes: [Int] = [0xffffff, 0x18181c, 0x303038, 0xffd21f, 0xffc928, 0xe23b3b, 0xf08a9b, 0x3f3f4a, 0xc8324a, 0xe4567b, 0xffc2d1]
+    var palette: [[CGFloat]] = []
+    for hex in hexes {
+        let red = CGFloat((hex >> 16) & 255) / 255
+        let green = CGFloat((hex >> 8) & 255) / 255
+        let blue = CGFloat(hex & 255) / 255
+        palette.append([red, green, blue])
+    }
+    let screen = NSScreen.screens[0], scale = CGFloat(after.pixelsWide) / screen.frame.width, mouse = NSEvent.mouseLocation
+    let cx = Int(mouse.x * scale), cy = Int((screen.frame.height - mouse.y) * scale), r = Int(110 * scale)
+    var changed = 0, blended = 0
+    for y in max(0, cy - r)..<min(after.pixelsHigh, cy + r) {
+        for x in max(0, cx - r)..<min(after.pixelsWide, cx + r) {
+            guard let p = before.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), let q = after.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+            let now: [CGFloat] = [q.redComponent, q.greenComponent, q.blueComponent]
+            let old: [CGFloat] = [p.redComponent, p.greenComponent, p.blueComponent]
+            var moved = false
+            for i in 0..<3 where abs(now[i] - old[i]) > 0.03 { moved = true }
+            if !moved { continue }
+            changed += 1
+            var pure = false
+            for c in palette where abs(now[0] - c[0]) < 0.08 && abs(now[1] - c[1]) < 0.08 && abs(now[2] - c[2]) < 0.08 { pure = true }
+            if !pure { blended += 1 }
+        }
+    }
+    return (changed, blended)
+}
+
 let mode = CommandLine.arguments.dropFirst().first ?? "move"
 if mode == "cursor" {
     let expected = CommandLine.arguments.dropFirst(2).first ?? "visible", actual = cursorState()
@@ -36,9 +67,17 @@ if mode == "cursor" {
     exit(actual == expected ? 0 : 1)
 }
 if mode == "colors" {
-    let before = countCatColors("build/smoke/before.png"), after = countCatColors("build/smoke/click.png")
+    let before = countCatColors("build/smoke/before.png"), after = countCatColors("build/smoke/rest.png")
     print("猫の色(起動前):", before)
     print("猫の色(起動後):", after)
+    let moving = countBlendedPixels("build/smoke/before.png", "build/smoke/click.png")
+    print("動いている最中: 変わった画素 \(moving.changed)、中間の色の画素 \(moving.blended)")
+    let resting = countBlendedPixels("build/smoke/before.png", "build/smoke/rest.png")
+    print("止まったあと: 変わった画素 \(resting.changed)、中間の色の画素 \(resting.blended)")
+    if resting.blended * 20 > resting.changed {
+        print("止まっているのに、にじんで見えています")
+        exit(1)
+    }
     let shown = !after.isEmpty && after.allSatisfy { $0.value > (before[$0.key] ?? 0) + 2 }
     print(shown ? "猫が画面に出ています" : "猫が画面に見つかりません")
     exit(shown ? 0 : 1)
