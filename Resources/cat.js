@@ -349,18 +349,18 @@ var Neko = (function () {
     const ns = at(2.6, 4); begin(); oval(ns[0], ns[1], 1.7, 1.2, p.hr); fill('f08a9b');
   }
   function pxFace(p, c, at, bell) {
-    const eye = c.pxEye || c.eye, cu = cp / unit, flip = Math.floor(S.clock * 6) % 2;
+    const eye = c.pxEye || c.eye, flip = Math.floor(S.clock * 6) % 2;
     stamp(bell, 1, 1, 'ffc928');
     stamp(at(-7.6, -11.5), 1, 1, 'f08a9b'); stamp(at(8.6, -11.5), 1, 1, 'f08a9b');
-    [-3.5, 7.5].forEach((x, k) => {
-      if (p.eye < -0.5) stamp(at(x, -0.5 + ((flip + k) % 2 ? cu / 2 : -cu / 2)), 1, 1, eye);
-      else if (p.eye < 0.25) stamp(at(x, 1), 2, 1, eye);
-      else if (p.eye < 0.7) stamp(at(x, 0.5), 1, 1, eye);
-      else stamp(at(x, -0.5), 1, 2, eye);
-    });
     const ns = block(at(2.6, 4.6), 1, 1);
     dab(ns[0], ns[1], ink('f08a9b'));
     if (p.mouth > 0.3) { dab(ns[0], ns[1] + 1, ink('c8324a')); if (p.mouth > 0.75) dab(ns[0], ns[1] + 2, ink('c8324a')); }
+    const drowsy = p.eye >= 0.25 && p.eye < 0.7 && S.clock % 4 > 3.4;
+    [-3.5, 7.5].forEach((x, k) => {
+      if (p.eye < -0.5) { if ((flip + k) % 2) stamp(at(x, -0.5), 2, 1, eye); else stamp(at(x, -0.5), 1, 2, eye); }
+      else if (p.eye < 0.25 || drowsy) stamp(at(x, 1), 2, 1, eye);
+      else stamp(at(x, -0.5), 1, 2, eye);
+    });
   }
   function drawBones(b) {
     const chains = [[b.H, b.C, b.D], b.tail, b.nf, b.ff, b.nb, b.fb];
@@ -578,7 +578,7 @@ var Neko = (function () {
     if (S.meow > 0) { const u = 1 - S.meow / TIME.meow, k = 0.7 + 0.5 * min(1, u * 6); text('MEOW!', hx / s, hy / s - 34 - 6 * u - 5 * k, k, min(1, (1 - u) * 5)); }
     if (S.name === 'sleep') for (let i = 0; i < 3; i++) { const u = ((S.fx / 3 + i / 3) % 1); if (S.fx > i) text('Z', hx / s + S.dir * (10 + u * 14), hy / s - 24 - u * 34 - (pixel ? 10 : 0), 0.5 + u * 0.55, sin(u * PI)); }
     if (S.name === 'load') for (let i = 0; i < 3; i++) { const u = max(0, sin(S.fx * 6 - i * 0.9)); begin(); oval(hx / s + (i - 1) * 10, hy / s - 29 - u * 5, 3, 3); stroke(4, 'ffffff'); fill('18181c'); }
-    if (S.name === 'spin' && S.t > 0.5) for (let i = 0; i < 3; i++) { const g = S.fx * 5 + i * TAU / 3; begin(); star(hx / s + cos(g) * 19, hy / s - 15 + sin(g) * 6, 5); stroke(3, 'ffffff'); fill('ffc928'); }
+    if (S.name === 'spin' && S.t > 0.5) for (let i = 0; i < 3; i++) { const g = S.fx * 5 + i * TAU / 3; begin(); star(hx / s + cos(g) * 19, hy / s - 15 - (pixel ? 10 : 0) + sin(g) * 6, 5); stroke(3, 'ffffff'); fill('ffc928'); }
     if (opts.dot && opts.mode === 'replace') {
       if (pixel) pxDot(); else { flat(1); begin(); oval(0, 0, 2.6, 2.6); stroke(3.4, 'ffffff'); stroke(1.4, '18181c'); fill('ffc928'); }
     }

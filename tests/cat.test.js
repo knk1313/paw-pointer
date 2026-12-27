@@ -153,6 +153,16 @@ test('reaches the pointer with a paw pad on every click in pixel style, and keep
     assert(touched, `no paw pad near the pointer: scale ${scale}, button ${button}, direction ${d}`);
   }
 });
+test('shows each eye at least two cells big in pixel style, also while lying down, dizzy or rolling', () => {
+  for (const scale of [0.5, 0.7, 1, 1.4]) for (const name of ['idle', 'walk', 'run', 'sit', 'load', 'lie', 'sleep', 'wake', 'spin', 'sway', 'stretch', 'meow', 'roll']) {
+    const N = start(); N.set('scale', scale); N.set('dot', false); N.play(name, 4);
+    for (let i = 0; i < 150; i++) {
+      N.update(DT, N.x, N.y);
+      const eyes = [...grid(N).out.values()].filter(v => v === 'ffd21f').length;
+      assert(eyes >= 4, `${name}, scale ${scale}, frame ${i}: ${eyes} eye cells`);
+    }
+  }
+});
 test('redraws at once after a reset in pixel style, so dropped yarn does not linger', () => {
   const N = start(); N.input('down', 0); run(N, 0.5, t => [400 + 900 * t, 300]); N.input('up', 0); N.update(DT, N.x, N.y); N.draw();
   N.input('reset');
