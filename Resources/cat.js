@@ -16,10 +16,10 @@ var Neko = (function () {
   const HOT = { x: 52, y: -50 };
 
   const COATS = {
-    black:  { body: '18181c', far: '303038', line: 'ffffff', eye: 'ffd21f', stripe: null },
-    orange: { body: 'ee9440', far: 'd57b2a', line: 'ffffff', eye: 'fff27a', stripe: 'c4631c', pxEye: '4a2a12' },
-    gray:   { body: '8b919b', far: '747a85', line: 'ffffff', eye: 'ffe04a', stripe: '666c77' },
-    white:  { body: 'fafafa', far: 'dedee2', line: '3a3a40', eye: 'ffc91f', stripe: null, pxEye: '3a3a40' }
+    black:  { body: '18181c', far: '303038', line: 'ffffff', eye: 'ffd21f', stripe: null, shade: '3f3f4a' },
+    orange: { body: 'ee9440', far: 'd57b2a', line: 'ffffff', eye: 'fff27a', stripe: 'c4631c', pxEye: '4a2a12', shade: 'c4631c' },
+    gray:   { body: '8b919b', far: '747a85', line: 'ffffff', eye: 'ffe04a', stripe: '666c77', shade: '666c77' },
+    white:  { body: 'fafafa', far: 'dedee2', line: '3a3a40', eye: 'ffc91f', stripe: null, pxEye: '3a3a40', shade: 'c2c2cc' }
   };
   const rgb = h => [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16) / 255);
 
@@ -81,6 +81,13 @@ var Neko = (function () {
     }
     if (!closed) return;
     for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) if (mask[j * G + i]) { dab(i, j, v); dab(i - 1, j, v); dab(i + 1, j, v); dab(i, j - 1, v); dab(i, j + 1, v); }
+  }
+  function pxInset(fillV, edgeV, keepV) {
+    mask.fill(0, 0, G * G);
+    for (const sp of subs) if (sp.closed) scan(sp.p, mask, 1);
+    const edge = k => { if (!mask[k] && grid[k] && grid[k] !== keepV) grid[k] = edgeV; };
+    for (let j = 1; j < G - 1; j++) for (let i = 1; i < G - 1; i++) if (mask[j * G + i]) { edge(j * G + i - 1); edge(j * G + i + 1); edge(j * G + i - G); edge(j * G + i + G); }
+    for (let k = 0; k < G * G; k++) if (mask[k] && grid[k] !== keepV) grid[k] = fillV;
   }
   function block(q, w, h) {
     return [Math.round((M[0] * q[0] + M[2] * q[1] + M[4]) / cp + G / 2 - w / 2), Math.round((M[1] * q[0] + M[3] * q[1] + M[5]) / cp + G / 2 - h / 2)];
@@ -209,7 +216,8 @@ var Neko = (function () {
         // 右向きのときは手前が右前足、左向きのときは手前が左前足
         const near = name === 'both' || (name === 'right') === (dir >= 0), far = name === 'both' || !near;
         k = sin(PI * Math.pow(u, 0.7));
-        p = mix({ cx: 16 + 5 * k, cy: -31 - (name === 'both' ? 11 : 4) * k, dx: 15 - 7 * k, dy: -17 - 2 * k, hr: 0.08 * k, ta: 1, tw: 0.2 * k, arm: 1 + 0.3 * k });
+        const lean = opts.style === 'pixel';
+        p = mix({ cx: 16 + (lean ? 1 : 5) * k, cy: -31 - (name === 'both' ? 11 : 4) * k, dx: 15 - (lean ? 11 : 7) * k, dy: -17 - (lean ? 4 : 2) * k, hr: (lean ? -0.12 : 0.08) * k, ta: 1, tw: 0.2 * k, arm: 1 + (lean ? 0.12 : 0.3) * k });
         const reach = [lerp(20, 49, k), -50 * sin(PI / 2 * min(1, k * 1.15))];
         if (near) { p.nfx = reach[0]; p.nfy = reach[1]; }
         if (far) { p.ffx = reach[0] + (name === 'both' ? 4 : 0); p.ffy = reach[1] + (name === 'both' ? 5 : 0); }
@@ -314,7 +322,12 @@ var Neko = (function () {
     if (c.stripe) { begin(); [[-1, 0], [3, 0], [7, 0]].forEach(q => line([at(q[0], -11), at(q[0] * 0.7 + 1, -6.5)])); stroke(2, c.stripe); }
     if (px) pxFace(p, c, at, bell); else smoothFace(p, c, at);
     // 前足を上げているときは、顔に隠れないように前足をもう一度重ねる
-    const over = (q, y, col) => { if (y < -20) { begin(); limb(q[1], 4.6, q[2], 3.8); oval(q[2][0] + 1.6, q[2][1] + 0.2, 5.4, 4.2); stroke(3, c.line); fill(col); } };
+    const over = (q, y, col) => {
+      if (y >= -20) return;
+      begin();
+      if (px) { limb(q[1], 4.6, q[2], 3.6); oval(q[2][0] + 1.6, q[2][1] + 0.2, 5, 3.4); pxInset(ink(col), ink(c.shade), ink(c.line)); stamp([q[2][0] + 1.6, q[2][1] + 0.2], 1, 1, 'f08a9b'); }
+      else { limb(q[1], 4.6, q[2], 3.8); oval(q[2][0] + 1.6, q[2][1] + 0.2, 5.4, 4.2); stroke(3, c.line); fill(col); }
+    };
     over(b.ff, p.ffy, c.far); over(b.nf, p.nfy, c.body);
     if (ex && ex.carry > 0.05) { const m = at(10, 14); yarn(m[0], m[1], 8.5 * ex.carry, ex.turn || 0, 1); }
     return b;

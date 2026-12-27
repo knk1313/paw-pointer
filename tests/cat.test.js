@@ -122,6 +122,37 @@ test('draws letters in solid colours only in pixel style, so nothing see-through
     for (let i = 0; i < 60; i++) { N.update(DT, 400, 300); assert(alphas(N).every(a => a === 1), `meow frame ${i}`); }
   }
 });
+function grid(N) {
+  const n = N.draw(), c = N.cell, out = new Map(); let k = 0, xs = [], ys = [], rects = [];
+  while (k < n) {
+    const op = N.buf[k++];
+    if (op === 0) rects = [];
+    else if (op === 1) { xs = [N.buf[k]]; ys = [N.buf[k + 1]]; k += 2; }
+    else if (op === 2) { xs.push(N.buf[k]); ys.push(N.buf[k + 1]); k += 2; }
+    else if (op === 4) rects.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+    else if (op === 5) {
+      const colour = [0, 1, 2].map(i => Math.round(N.buf[k + i] * 255).toString(16).padStart(2, '0')).join('');
+      for (const r of rects) for (let y = r[1]; y < r[3]; y += c) for (let x = r[0]; x < r[2]; x += c) out.set(x + ',' + y, colour);
+      k += 4;
+    } else if (op === 6) k += 5;
+  }
+  return { out, c };
+}
+test('reaches the pointer with a paw pad on every click in pixel style, and keeps both eyes visible', () => {
+  for (const scale of [0.5, 0.7, 1, 1.4]) for (const button of [0, 1, 2]) for (const d of [-1, 1]) {
+    const N = start(); N.set('scale', scale); N.set('dot', false);
+    run(N, 0.5, t => [400 + d * 200 * t, 300]); run(N, 1);
+    N.input('down', button); N.input('up', button);
+    let touched = false;
+    for (let i = 0; i < 24; i++) {
+      N.update(DT, N.x, N.y);
+      const { out, c } = grid(N), where = `scale ${scale}, button ${button}, direction ${d}, frame ${i}`;
+      assert.equal([...out.values()].filter(v => v === 'ffd21f').length, 4, 'eyes: ' + where);
+      for (const [key, colour] of out) { const [x, y] = key.split(',').map(Number); if (colour === 'f08a9b' && Math.abs(x) <= 3 * c && Math.abs(y) <= 3 * c) touched = true; }
+    }
+    assert(touched, `no paw pad near the pointer: scale ${scale}, button ${button}, direction ${d}`);
+  }
+});
 test('redraws at once after a reset in pixel style, so dropped yarn does not linger', () => {
   const N = start(); N.input('down', 0); run(N, 0.5, t => [400 + 900 * t, 300]); N.input('up', 0); N.update(DT, N.x, N.y); N.draw();
   N.input('reset');
