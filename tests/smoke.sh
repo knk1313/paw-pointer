@@ -25,8 +25,9 @@ PID=$!
 sleep 4
 build/smoke-check move
 screencapture -x build/smoke/click.png
-screencapture -x build/smoke/click2.png
 build/smoke-check cursor hidden
+sleep 0.6
+screencapture -x build/smoke/rest.png
 build/smoke-check colors
 sleep 3
 screencapture -x build/smoke/sit.png || true

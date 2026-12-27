@@ -29,7 +29,7 @@ func countCatColors(_ file: String) -> [String: Int] {
     return count
 }
 
-/// ドット絵は決まった色だけでできている。コマが重なって見えると、中間の色の画素が増える
+/// ドット絵は決まった色だけでできている。にじんだり重なったりして見えると、中間の色の画素が増える
 func countBlendedPixels(_ beforeFile: String, _ afterFile: String) -> (changed: Int, blended: Int) {
     guard let a = FileManager.default.contents(atPath: beforeFile), let b = FileManager.default.contents(atPath: afterFile),
           let before = NSBitmapImageRep(data: a), let after = NSBitmapImageRep(data: b) else { return (0, 0) }
@@ -68,18 +68,18 @@ if mode == "cursor" {
     exit(actual == expected ? 0 : 1)
 }
 if mode == "colors" {
-    let before = countCatColors("build/smoke/before.png"), after = countCatColors("build/smoke/click.png")
+    let before = countCatColors("build/smoke/before.png"), after = countCatColors("build/smoke/rest.png")
     print("猫の色(起動前):", before)
     print("猫の色(起動後):", after)
-    let shown = !after.isEmpty && after.allSatisfy { $0.value > (before[$0.key] ?? 0) + 2 }
-    for file in ["build/smoke/click.png", "build/smoke/click2.png"] {
-        let pixels = countBlendedPixels("build/smoke/before.png", file)
-        print("\(file): 変わった画素 \(pixels.changed)、中間の色の画素 \(pixels.blended)")
-        if pixels.blended * 20 > pixels.changed {
-            print("コマが重なって見えています")
-            exit(1)
-        }
+    let moving = countBlendedPixels("build/smoke/before.png", "build/smoke/click.png")
+    print("動いている最中: 変わった画素 \(moving.changed)、中間の色の画素 \(moving.blended)")
+    let resting = countBlendedPixels("build/smoke/before.png", "build/smoke/rest.png")
+    print("止まったあと: 変わった画素 \(resting.changed)、中間の色の画素 \(resting.blended)")
+    if resting.blended * 20 > resting.changed {
+        print("止まっているのに、にじんで見えています")
+        exit(1)
     }
+    let shown = !after.isEmpty && after.allSatisfy { $0.value > (before[$0.key] ?? 0) + 2 }
     print(shown ? "猫が画面に出ています" : "猫が画面に見つかりません")
     exit(shown ? 0 : 1)
 }

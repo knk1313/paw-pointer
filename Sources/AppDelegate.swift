@@ -81,7 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             meow?.play()
         }
         placeWindow(x: engine.x, y: engine.y)
-        view.redraw()
+        view.needsDisplay = true
     }
 
     /// 猫の基準の位置がウィンドウの中心に来るように置く
