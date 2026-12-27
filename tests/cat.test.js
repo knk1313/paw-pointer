@@ -44,10 +44,10 @@ test('stays on the pointer in replace mode and stops near it in follow mode', ()
   let N = start(); N.update(DT, 900, 700); assert.equal(N.x, 900); assert.equal(N.y, 700);
   N = start(); N.set('mode', 'follow'); N.update(DT, 1000, 300); assert(N.x < 500); run(N, 4, () => [1000, 300]); assert(Math.abs(N.x - 1000) <= 41); assert.notEqual(N.state, 'run');
 });
-test('keeps every pose inside the window, in both styles', () => {
+test('keeps every pose inside the window', () => {
   let worst = 0;
-  for (const style of ['pixel', 'smooth']) for (const name of Object.keys(fresh().times)) for (const d of [-1, 1]) {
-    const N = start(); N.set('style', style); run(N, 0.5, t => [400 + d * 120 * t, 300]); N.play(name, 3);
+  for (const name of Object.keys(fresh().times)) for (const d of [-1, 1]) {
+    const N = start(); run(N, 0.5, t => [400 + d * 120 * t, 300]); N.play(name, 3);
     for (let i = 0; i < 180; i++) { N.update(DT, N.x, N.y); worst = Math.max(worst, extent(N)); }
   }
   assert(worst + 3 <= fresh().reach, `最大 ${worst.toFixed(1)} / 範囲 ${fresh().reach}`);
@@ -93,27 +93,28 @@ function points(N) {
   }
   return out;
 }
-test('draws only whole cells in pixel style, at every size and in every state', () => {
+test('draws only whole cells, at every size and in every state', () => {
   for (const scale of [0.5, 0.7, 1, 1.4]) for (const name of Object.keys(fresh().times)) {
     const N = start(); N.set('scale', scale); N.play(name, 3);
     assert(N.cell >= 2 && Number.isInteger(N.cell));
     for (let i = 0; i < 40; i++) { N.update(DT, 400 + i * 3, 300); assert(points(N).every(v => v % N.cell === 0), `${name} ${scale}`); }
   }
 });
-test('draws curves in smooth style', () => {
+test('has the pixel look only: asking for another style changes nothing', () => {
   const N = start(); N.set('style', 'smooth'); N.update(DT, 400, 300);
-  assert(points(N).some(v => !Number.isInteger(v)));
+  assert(points(N).every(v => v % N.cell === 0));
 });
-test('holds each sprite frame for a twelfth of a second in pixel style, and redraws every frame in smooth style', () => {
-  const changes = style => {
-    const N = start(); N.set('style', style); let last = '', count = 0;
-    for (let i = 0; i < 60; i++) { N.update(DT, 400 + i * 4, 300); const now = Array.from(N.buf.subarray(0, N.draw())).join(); if (now !== last) count++; last = now; }
-    return count;
-  };
-  const pixel = changes('pixel'); assert(pixel >= 9 && pixel <= 14, `pixel ${pixel}`);
-  assert(changes('smooth') >= 55);
+test('draws the skeleton as lines on top of the cells when bones are switched on', () => {
+  const strokes = N => { const n = N.frame('walk', 0.3, 1); let k = 0, count = 0; while (k < n) { const op = N.buf[k++]; if (op === 1 || op === 2) k += 2; else if (op === 5) k += 4; else if (op === 6) { count++; k += 5; } } return count; };
+  const N = start(); assert.equal(strokes(N), 0);
+  N.set('bones', true); assert(strokes(N) >= 2);
 });
-test('draws letters in solid colours only in pixel style, so nothing see-through covers the cat', () => {
+test('holds each sprite frame for a twelfth of a second while the state is unchanged', () => {
+  const N = start(); let last = '', count = 0;
+  for (let i = 0; i < 60; i++) { N.update(DT, 400 + i * 4, 300); const now = Array.from(N.buf.subarray(0, N.draw())).join(); if (now !== last) count++; last = now; }
+  assert(count >= 9 && count <= 14, `${count} frames`);
+});
+test('draws letters in solid colours only, so nothing see-through covers the cat', () => {
   const alphas = N => { const n = N.draw(), out = []; let k = 0; while (k < n) { const op = N.buf[k++]; if (op === 1 || op === 2) k += 2; else if (op === 5) { out.push(N.buf[k + 3]); k += 4; } else if (op === 6) k += 5; } return out; };
   for (const scale of [0.5, 1]) {
     const N = start(); N.set('scale', scale); N.play('sleep', 9);
@@ -138,7 +139,7 @@ function grid(N) {
   }
   return { out, c };
 }
-test('reaches the pointer with a paw pad on every click in pixel style, and keeps both eyes visible', () => {
+test('reaches the pointer with a paw pad on every click, and keeps both eyes visible', () => {
   for (const scale of [0.5, 0.7, 1, 1.4]) for (const button of [0, 1, 2]) for (const d of [-1, 1]) {
     const N = start(); N.set('scale', scale); N.set('dot', false);
     run(N, 0.5, t => [400 + d * 200 * t, 300]); run(N, 1);
@@ -153,7 +154,7 @@ test('reaches the pointer with a paw pad on every click in pixel style, and keep
     assert(touched, `no paw pad near the pointer: scale ${scale}, button ${button}, direction ${d}`);
   }
 });
-test('shows at least four eye cells in pixel style in every state where no paw covers the face, also while lying down, dizzy or rolling', () => {
+test('shows at least four eye cells in every state where no paw covers the face, also while lying down, dizzy or rolling', () => {
   for (const scale of [0.5, 0.7, 1, 1.4]) for (const name of ['idle', 'walk', 'run', 'sit', 'load', 'lie', 'sleep', 'wake', 'spin', 'sway', 'stretch', 'meow', 'roll']) {
     const N = start(); N.set('scale', scale); N.set('dot', false); N.play(name, 4);
     for (let i = 0; i < 150; i++) {
@@ -169,10 +170,10 @@ test('does not count pointer movement from before a click as a drag, so a plain 
   const seen = run(N, 1.5); assert(!seen.has('carry'));
   assert([...grid(N).out.values()].every(v => v !== 'e4567b'));
 });
-test('redraws at once after a reset in pixel style, so dropped yarn does not linger', () => {
+test('redraws at once after a reset, so dropped yarn does not linger', () => {
   const N = start(); N.input('down', 0); run(N, 0.5, t => [400 + 900 * t, 300]); N.input('up', 0); N.update(DT, N.x, N.y); N.draw();
   N.input('reset');
-  const now = Array.from(N.buf.subarray(0, N.draw())).join(); N.set('style', 'pixel');
+  const now = Array.from(N.buf.subarray(0, N.draw())).join(); N.set('coat', 'black');
   assert.equal(now, Array.from(N.buf.subarray(0, N.draw())).join());
 });
 test('survives invalid input', () => { const N = start(); N.update(NaN, NaN, Infinity); N.update(100, 1e6, -1e6); N.play('nothing'); N.set('nothing', 1); run(N, 0.5); });
