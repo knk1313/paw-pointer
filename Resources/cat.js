@@ -349,7 +349,7 @@ var Neko = (function () {
 
   const FONT = { M: ['10001', '11011', '10101', '10001', '10001'], E: ['1111', '1000', '1110', '1000', '1111'], O: ['0110', '1001', '1001', '1001', '0110'],
     W: ['10001', '10001', '10101', '11011', '10001'], '!': ['1', '1', '1', '0', '1'], Z: ['1111', '0010', '0100', '1000', '1111'] };
-  function pxText(s, x, y, a, col) {
+  function pxText(s, x, y, a) {
     if (a < 0.5) return;
     let w = -1; for (const ch of s) w += FONT[ch][0].length + 1;
     const o = block([x, y], 0, 0), cells = [];
@@ -358,10 +358,11 @@ var Neko = (function () {
       FONT[ch].forEach((row, r) => { for (let k = 0; k < row.length; k++) if (row[k] === '1') cells.push([i0 + k, o[1] + r]); });
       i0 += FONT[ch][0].length + 1;
     }
-    const edge = ink('ffffff'), body = ink(col || '18181c');
+    const edge = ink('ffffff'), body = ink('18181c');
     cells.forEach(q => { for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) dab(q[0] + di, q[1] + dj, edge); });
     cells.forEach(q => dab(q[0], q[1], body));
   }
+
   // ---------------------------------------------------------------- 状態
   const S = {
     name: 'idle', t: 0, ph: 0, dir: -1, still: 0, vx: 0, vy: 0, speed: 0,
