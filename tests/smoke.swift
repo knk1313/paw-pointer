@@ -29,6 +29,22 @@ func countCatColors(_ file: String) -> [String: Int] {
     return count
 }
 
+func dump(_ file: String) {
+    guard let data = FileManager.default.contents(atPath: file), let image = NSBitmapImageRep(data: data) else { return }
+    let screen = NSScreen.screens[0], scale = CGFloat(image.pixelsWide) / screen.frame.width, mouse = NSEvent.mouseLocation
+    print("画像 \(image.pixelsWide)x\(image.pixelsHigh) / 画面 \(screen.frame.size) / 倍率 \(screen.backingScaleFactor) / 画像の倍率 \(scale)")
+    let cx = Int(mouse.x * scale), cy = Int((screen.frame.height - mouse.y) * scale), w = Int(64 * scale)
+    for y in stride(from: cy - Int(44 * scale), to: cy + Int(30 * scale), by: 1) {
+        var row = ""
+        for x in (cx - w)..<(cx + Int(14 * scale)) {
+            guard x >= 0, y >= 0, x < image.pixelsWide, y < image.pixelsHigh, let c = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { row += " "; continue }
+            let (r, g, b) = (c.redComponent, c.greenComponent, c.blueComponent)
+            row += r > 0.9 && g > 0.9 && b > 0.9 ? "#" : r > 0.9 && g > 0.7 && b < 0.4 ? "y" : r > 0.75 && g < 0.4 && b < 0.4 ? "R" : r > 0.55 && g < 0.5 ? "r" : r + g + b < 0.5 ? "." : r + g + b > 2.2 ? "+" : "-"
+        }
+        print(row)
+    }
+}
+
 let mode = CommandLine.arguments.dropFirst().first ?? "move"
 if mode == "cursor" {
     let expected = CommandLine.arguments.dropFirst(2).first ?? "visible", actual = cursorState()
@@ -40,6 +56,7 @@ if mode == "colors" {
     print("猫の色(起動前):", before)
     print("猫の色(起動後):", after)
     let shown = !after.isEmpty && after.allSatisfy { $0.value > (before[$0.key] ?? 0) + 2 }
+    dump("build/smoke/click.png")
     print(shown ? "猫が画面に出ています" : "猫が画面に見つかりません")
     exit(shown ? 0 : 1)
 }
