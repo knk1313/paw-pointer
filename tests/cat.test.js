@@ -170,6 +170,67 @@ test('does not count pointer movement from before a click as a drag, so a plain 
   const seen = run(N, 1.5); assert(!seen.has('carry'));
   assert([...grid(N).out.values()].every(v => v !== 'e4567b'));
 });
+function shape(N) {
+  const { out } = grid(N); let x = 0, y = 0, ex = 0, eyes = 0, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const [key, colour] of out) {
+    const [a, b] = key.split(',').map(Number); x += a; y += b;
+    x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b);
+    if (colour === 'ffd21f') { ex += a; eyes++; }
+  }
+  return { x: N.x + x / out.size, y: N.y + y / out.size, eyeSide: Math.sign(ex / eyes - x / out.size), wide: x1 - x0, tall: y1 - y0 };
+}
+const follower = scale => { const N = fresh(); N.set('mode', 'follow'); N.set('scale', scale || 0.5); N.update(DT, 100, 300); run(N, 3, () => [400, 300]); return N; };
+test('turns around in place in follow mode, so its body never jumps sideways', () => {
+  const N = follower(); let last = shape(N), worst = 0;
+  for (const target of [150, 650, 380, 420]) for (let i = 0; i < 120; i++) {
+    N.update(DT, target, 300); const now = shape(N);
+    worst = Math.max(worst, Math.hypot(now.x - last.x, now.y - last.y)); last = now;
+  }
+  assert(worst < 20, `the body moved ${worst.toFixed(1)}px in one frame`);
+});
+test('stays where it is in follow mode while the pointer moves nearby, and turns to face it', () => {
+  const N = follower(), home = shape(N);
+  const seen = run(N, 3, t => [400 + 22 * Math.sin(t * 3), 300 + 12 * Math.sin(t * 2)]);
+  assert(!seen.has('walk') && !seen.has('run'));
+  assert(Math.hypot(shape(N).x - home.x, shape(N).y - home.y) < 6);
+  assert.equal(shape(N).eyeSide, 1);
+  run(N, 0.5, () => [346, 300]);
+  assert.equal(shape(N).eyeSide, -1);
+  assert(Math.abs(shape(N).x - home.x) < 14);
+});
+test('waits a moment in follow mode, then runs to a far pointer and stops with its paw on it', () => {
+  const N = follower(), home = shape(N);
+  run(N, 0.06, () => [1000, 500]);
+  assert(Math.hypot(shape(N).x - home.x, shape(N).y - home.y) < 4);
+  const seen = run(N, 4, () => [1000, 500]);
+  assert(seen.has('run'));
+  assert(Math.abs(N.x - 1000) <= 3 && Math.abs(N.y - 500) <= 3, `stopped at ${N.x}, ${N.y}`);
+  assert(['idle', 'sit'].includes(N.state));
+});
+test('strolls instead of running for a short hop in follow mode', () => {
+  const N = follower(), seen = run(N, 3, () => [460, 300]);
+  assert(seen.has('walk') && !seen.has('run'));
+  assert(Math.abs(N.x - 460) <= 3);
+});
+test('sleeps on in follow mode while the pointer moves nearby, and wakes up to chase when it goes far', () => {
+  const N = follower(); N.set('sleepAfter', 2); run(N, 3); assert.equal(N.state, 'sleep');
+  run(N, 1, t => [400 + 15 * Math.sin(t * 5), 300]); assert.equal(N.state, 'sleep');
+  const seen = run(N, 3, () => [900, 300]);
+  assert(seen.has('wake') && seen.has('run'));
+  assert(Math.abs(N.x - 900) <= 3);
+});
+test('leans along its path when chasing up or down in follow mode, and stays inside the window', () => {
+  for (const scale of [0.5, 1.4]) for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7]]) {
+    const N = follower(scale); let upright = 0, level = 0;
+    for (let i = 0; i < 180; i++) {
+      N.update(DT, 400 + ax * 500, 300 + ay * 500);
+      assert(extent(N) + 3 <= N.reach, `outside the window: scale ${scale}, direction ${ax},${ay}, frame ${i}`);
+      if (N.state === 'run') { const now = shape(N); if (now.tall > now.wide) upright++; else level++; }
+    }
+    if (ax === 0) assert(upright > level, `not leaning: direction ${ax},${ay}`);
+    if (ay === 0) assert.equal(upright, 0);
+  }
+});
 test('redraws at once after a reset, so dropped yarn does not linger', () => {
   const N = start(); N.input('down', 0); run(N, 0.5, t => [400 + 900 * t, 300]); N.input('up', 0); N.update(DT, N.x, N.y); N.draw();
   N.input('reset');

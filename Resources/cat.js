@@ -428,13 +428,42 @@ var Neko = (function () {
     else S.swayUntil = S.clock + 0.45;
   }
 
+  const F = { on: false, bx: 0, by: 0, going: false, run: false, wait: 0 };
+  function follow(dt, px, py) {
+    const s = opts.scale, hx = HOT.x * s, hy = HOT.y * s;
+    if (!F.on) { F.on = true; F.bx = S.x - S.dir * hx; F.by = S.y - hy; F.going = false; F.wait = 0; S.vx = 0; S.vy = 0; }
+    const busy = S.act && (S.act.name === 'wake' || S.act.name === 'spin');
+    if (!busy && abs(px - F.bx) > 22 * s) S.dir = px > F.bx ? 1 : -1;
+    const ex = px - S.dir * hx - F.bx, ey = py - hy - F.by, d = Math.hypot(ex, ey);
+    const away = Math.hypot(px - F.bx, py - hy - F.by);
+    if (!F.going) {
+      if (away > 95 * s + 20) {
+        F.wait += dt;
+        if (!busy && F.wait > (away > 520 * s + 100 ? 0.08 : 0.22)) { F.going = true; F.run = d > 150 * s; }
+      } else F.wait = 0;
+    }
+    let wx = 0, wy = 0;
+    if (F.going) {
+      if (d > 220 * s) F.run = true;
+      const pace = min(F.run ? clamp(d * 2, 760 * s, 1500 * s) : 170 * s, Math.sqrt(2 * 2600 * s * d));
+      if (d < 1 + 2 * s && S.speed < 60 * s + 20) { F.going = false; F.wait = 0; F.bx += ex; F.by += ey; S.vx = 0; S.vy = 0; }
+      else { wx = ex / d * pace; wy = ey / d * pace; }
+    }
+    if (F.going || S.vx || S.vy) {
+      const dvx = wx - S.vx, dvy = wy - S.vy, dv = Math.hypot(dvx, dvy), most = (F.going ? 4200 : 7000) * s * dt;
+      if (dv <= most) { S.vx = wx; S.vy = wy; } else { S.vx += dvx / dv * most; S.vy += dvy / dv * most; }
+      F.bx += S.vx * dt; F.by += S.vy * dt;
+    }
+    S.x = F.bx + S.dir * hx; S.y = F.by + hy;
+  }
+
   function decide() {
     if (S.act) return S.act.name;
     if (S.force) return S.force.name;
     if (S.carrying) return S.speed > 700 ? 'run' : 'carry';
     if (S.swayUntil > S.clock) return 'sway';
     if (S.scroll > 0) return 'scroll';
-    if (S.moving) return S.speed > 520 ? 'run' : 'walk';
+    if (S.moving) return S.speed > (opts.mode === 'follow' ? 320 * opts.scale : 520) ? 'run' : 'walk';
     if (S.meow > 0) return 'meow';
     if (S.loading) return 'load';
     if (S.still > opts.sleepAfter) return 'sleep';
@@ -452,23 +481,20 @@ var Neko = (function () {
     shake(mdx);
     if (S.down) { if (S.pressed) S.pressed = false; else S.dragged += Math.hypot(mdx, mdy); if (S.dragged > 8) S.carrying = true; }
     S.px = px; S.py = py;
-    if (opts.mode === 'follow') {
-      // カーソルを追いかける。近くまで来たら止まる
-      const dx = px - S.x, dy = py - S.y, d = Math.hypot(dx, dy), stop = S.moving ? 12 : 40;
-      if (d > stop) { const v = min(1100, 90 + d * 4), k = min(1, v * dt / d); S.x += dx * k; S.y += dy * k; }
-    } else { S.x = px; S.y = py; }
-    if (dt > 0) {
-      const k = 1 - Math.exp(-dt * 16);
-      S.vx += ((S.x - ox) / dt - S.vx) * k; S.vy += ((S.y - oy) / dt - S.vy) * k;
+    const following = opts.mode === 'follow';
+    if (following) follow(dt, px, py);
+    else {
+      F.on = false; S.x = px; S.y = py;
+      if (dt > 0) { const k = 1 - Math.exp(-dt * 16); S.vx += ((S.x - ox) / dt - S.vx) * k; S.vy += ((S.y - oy) / dt - S.vy) * k; }
     }
     S.speed = Math.hypot(S.vx, S.vy);
     S.moving = S.speed > (S.moving ? 14 : 30);
-    if (S.moving || abs(mdx) + abs(mdy) > 0.5) {
+    if (following ? F.going || F.wait > 0 : S.moving || abs(mdx) + abs(mdy) > 0.5) {
       if (S.name === 'sleep' && !S.force) act('wake');
       S.still = 0; S.nextIdle = 6 + 5 * abs(sin(S.clock * 7.3));
       if (S.act && (S.act.name === 'stretch' || S.act.name === 'roll' || S.act.name === 'groom') && S.speed > 60) S.act = null;
     } else S.still += dt;
-    if (S.rev.length < 3 && abs(S.vx) > 60) S.dir = S.vx > 0 ? 1 : -1;
+    if (!following && S.rev.length < 3 && abs(S.vx) > 60) S.dir = S.vx > 0 ? 1 : -1;
 
     // 放っておくと、ときどき気まぐれに動く
     if (!S.act && !S.force && !S.loading && S.still > S.nextIdle && S.still < opts.sleepAfter * 0.65) {
@@ -485,12 +511,17 @@ var Neko = (function () {
     S.fx += dt;
     const forced = S.force && S.force.name === name;
     const v = forced ? (name === 'run' ? 800 : 220) : S.speed;
-    if (name === 'walk' || name === 'carry') S.ph += dt * clamp(v / opts.scale / 22, 5, 19);
+    if (name === 'walk' || name === 'carry') S.ph += dt * clamp(v / opts.scale / (following ? 14 : 22), 5, 19);
     else if (name === 'run') S.ph += dt * clamp(v / opts.scale / 48, 14, 24);
     else if (name === 'scroll' && forced) S.ph += dt * 8;
 
     // 目標のポーズへなめらかに近づける。これで動きの切り替わりがつながる
     const goal = pose(name, S.t, S.ph, S.dir);
+    if (following) {
+      const step = PI / 8;
+      if (F.going && (name === 'walk' || name === 'run' || name === 'carry') && S.speed > 60 * opts.scale) goal.rot = Math.round(Math.atan2(S.vy, abs(S.vx)) / step) * step;
+      else if (name === 'idle' || name === 'sit') goal.hr += Math.round(clamp(Math.atan2(py - S.y, abs(px - S.x) + 60 * opts.scale), -1, 1) * 0.35 / 0.12) * 0.12;
+    }
     if (S.meow > 0 && name !== 'meow') { goal.mouth = 1; goal.hr -= 0.2; }
     const quick = { left: 45, right: 45, both: 45, run: 34, walk: 26, carry: 26, scroll: 26, spin: 30, wake: 24, sway: 20 }[name] || 9;
     const q = 1 - Math.exp(-dt * quick), c = S.cur;
@@ -514,7 +545,7 @@ var Neko = (function () {
   }
   const flat = (s, ox, oy) => { M = [s, 0, 0, s, ox || 0, oy || 0]; unit = s; };
 
-  let held = { n: 0, name: '', t: 0 };
+  let held = { n: 0, name: '', dir: 0, t: 0 };
   function pxDot() {
     const h = G / 2, dark = ink('18181c'), gold = ink('ffc928');
     for (let j = -2; j <= 1; j++) for (let i = -2; i <= 1; i++) {
@@ -525,7 +556,7 @@ var Neko = (function () {
 
   // ポインタ位置(追いかけモードでは猫の位置)を原点とした描画命令を作り、使った長さを返す
   function draw() {
-    if (held.n && held.name === S.name && !S.ball && S.clock - held.t < 1 / 12 - 1 / 120) { n = held.n; return n; }
+    if (held.n && held.name === S.name && held.dir === S.dir && !S.ball && S.clock - held.t < 1 / 12 - 1 / 120) { n = held.n; return n; }
     n = 0;
     const s = opts.scale, p = S.cur;
     pxStart(reach(), s);
@@ -539,7 +570,7 @@ var Neko = (function () {
     if (S.name === 'load') for (let i = 0; i < 3; i++) { const u = max(0, sin(S.fx * 6 - i * 0.9)); begin(); oval(hx / s + (i - 1) * 10, hy / s - 29 - u * 5, 3, 3); stroke(4, 'ffffff'); fill('18181c'); }
     if (S.name === 'spin' && S.t > 0.5) for (let i = 0; i < 3; i++) { const g = S.fx * 5 + i * TAU / 3; begin(); star(hx / s + cos(g) * 19, hy / s - 25 + sin(g) * 6, 5); stroke(3, 'ffffff'); fill('ffc928'); }
     if (opts.dot && opts.mode === 'replace') pxDot();
-    pxFlush(); held = { n, name: S.name, t: S.clock };
+    pxFlush(); held = { n, name: S.name, dir: S.dir, t: S.clock };
     return n;
   }
   function star(x, y, r) { const p = []; for (let i = 0; i < 10; i++) { const a = -PI / 2 + i * PI / 5, q = i % 2 ? r * 0.45 : r; p.push([x + cos(a) * q, y + sin(a) * q]); } poly(p); }
@@ -569,7 +600,7 @@ var Neko = (function () {
     get reach() { return reach(); },
     // 1秒に何回描けば足りるか。止まっているときは減らして電池を節約する
     get fps() {
-      if (S.moving || S.act || S.force || S.ball || S.carrying || S.meow > 0 || S.scroll > 0 || S.swayUntil > S.clock || S.t < 0.6) return 60;
+      if (S.moving || F.going || F.wait > 0 || S.act || S.force || S.ball || S.carrying || S.meow > 0 || S.scroll > 0 || S.swayUntil > S.clock || S.t < 0.6) return 60;
       return S.name === 'sleep' ? 10 : S.name === 'lie' ? 12 : 24;
     },
     takeSound() { const v = S.sound; S.sound = 0; return v; }
