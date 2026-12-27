@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 
 /// 猫を描く透明なウィンドウ。クリックは素通りする
 final class CatWindow: NSPanel {
@@ -22,32 +23,40 @@ final class CatWindow: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
-/// 中身が変わっても、前の絵から少しずつ切り替える動き(フェード)をしないレイヤー
-final class StillLayer: CALayer {
+/// 猫を描くレイヤー。中身が変わっても、前のコマから少しずつ切り替える動き(フェード)をしない
+final class CatLayer: CALayer {
+    var engine: CatEngine?
+
     override func action(forKey event: String) -> CAAction? { nil }
+
+    override func draw(in context: CGContext) {
+        guard let engine else { return }
+        context.translateBy(x: bounds.midX, y: bounds.midY)
+        context.scaleBy(x: 1, y: -1)
+        engine.draw(in: context)
+    }
 }
 
 final class CatView: NSView {
-    let engine: CatEngine
+    private let catLayer = CatLayer()
 
     init(engine: CatEngine) {
-        self.engine = engine
         super.init(frame: NSRect(x: 0, y: 0, width: 220, height: 220))
-        layerContentsRedrawPolicy = .onSetNeedsDisplay
+        catLayer.engine = engine
+        catLayer.isOpaque = false
+        catLayer.needsDisplayOnBoundsChange = true
+        catLayer.magnificationFilter = .nearest
+        layer = catLayer
         wantsLayer = true
     }
 
     required init?(coder: NSCoder) { fatalError("使わない") }
 
-    override func makeBackingLayer() -> CALayer { StillLayer() }
-
-    override var isFlipped: Bool { true } // yを下向きにして cat.js とそろえる
-    override var isOpaque: Bool { false }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard let context = NSGraphicsContext.current?.cgContext else { return }
-        context.clear(bounds)
-        context.translateBy(x: bounds.midX, y: bounds.midY)
-        engine.draw(in: context)
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        catLayer.contentsScale = window?.backingScaleFactor ?? 2
+        catLayer.setNeedsDisplay()
     }
+
+    func redraw() { catLayer.setNeedsDisplay() }
 }
