@@ -153,7 +153,7 @@ test('reaches the pointer with a paw pad on every click in pixel style, and keep
     assert(touched, `no paw pad near the pointer: scale ${scale}, button ${button}, direction ${d}`);
   }
 });
-test('shows each eye at least two cells big in pixel style, also while lying down, dizzy or rolling', () => {
+test('shows at least four eye cells in pixel style in every state where no paw covers the face, also while lying down, dizzy or rolling', () => {
   for (const scale of [0.5, 0.7, 1, 1.4]) for (const name of ['idle', 'walk', 'run', 'sit', 'load', 'lie', 'sleep', 'wake', 'spin', 'sway', 'stretch', 'meow', 'roll']) {
     const N = start(); N.set('scale', scale); N.set('dot', false); N.play(name, 4);
     for (let i = 0; i < 150; i++) {

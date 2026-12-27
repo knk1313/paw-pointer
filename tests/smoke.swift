@@ -29,7 +29,6 @@ func countCatColors(_ file: String) -> [String: Int] {
     return count
 }
 
-/// ドット絵は決まった色だけでできている。にじんだり重なったりして見えると、中間の色の画素が増える
 func countBlendedPixels(_ beforeFile: String, _ afterFile: String) -> (changed: Int, blended: Int) {
     guard let a = FileManager.default.contents(atPath: beforeFile), let b = FileManager.default.contents(atPath: afterFile),
           let before = NSBitmapImageRep(data: a), let after = NSBitmapImageRep(data: b) else { return (0, 0) }
