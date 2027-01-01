@@ -19,6 +19,7 @@ final class CatEngine {
     private(set) var framesPerSecond = 60.0
     private(set) var wantsMeow = false
     private(set) var path: [Double] = []
+    private(set) var needsRedraw = false
 
     init?(source: String) {
         guard let context = JSContext() else { return nil }
@@ -60,10 +61,12 @@ final class CatEngine {
         guard result.count == 6 else { return }
         x = result[1]
         y = result[2]
+        let oldReach = reach, oldPath = path
         reach = result[3]
         framesPerSecond = result[4]
         wantsMeow = result[5] > 0
         path = numbers(in: commands, count: Int(result[0]))
+        needsRedraw = reach != oldReach || path != oldPath
     }
 
     func input(_ type: String, _ value: Double = 0) { inputFunction.call(withArguments: [type, value]) }
