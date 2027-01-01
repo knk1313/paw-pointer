@@ -114,6 +114,12 @@ test('holds each sprite frame for a twelfth of a second while the state is uncha
   for (let i = 0; i < 60; i++) { N.update(DT, 400 + i * 4, 300); const now = Array.from(N.buf.subarray(0, N.draw())).join(); if (now !== last) count++; last = now; }
   assert(count >= 9 && count <= 14, `${count} frames`);
 });
+test('repeats the same commands for more than half of the frames it asks for at rest, so the app can skip drawing them again', () => {
+  const N = start(); run(N, 2.5); assert.equal(N.state, 'sit');
+  let last = '', drawn = 0, asked = 0;
+  for (let t = 0; t < 3; t += 1 / N.fps) { N.update(1 / N.fps, N.x, N.y); const now = Array.from(N.buf.subarray(0, N.draw())).join(); if (now !== last) drawn++; last = now; asked++; }
+  assert(drawn > 0 && drawn * 2 < asked, `${drawn} of ${asked}`);
+});
 test('draws letters in solid colours only, so nothing see-through covers the cat', () => {
   const alphas = N => { const n = N.draw(), out = []; let k = 0; while (k < n) { const op = N.buf[k++]; if (op === 1 || op === 2) k += 2; else if (op === 5) { out.push(N.buf[k + 3]); k += 4; } else if (op === 6) k += 5; } return out; };
   for (const scale of [0.5, 1]) {

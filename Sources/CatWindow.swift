@@ -36,6 +36,11 @@ final class CatView: NSView {
     override var isFlipped: Bool { true } // yを下向きにして cat.js とそろえる
     override var isOpaque: Bool { false }
 
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsDisplay = true
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.clear(bounds)
